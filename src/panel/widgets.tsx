@@ -1,0 +1,126 @@
+// Small drawing helpers shared by the panel sections.
+import { Badge, Box, Callout, CodeView, Markdown, type OrcaNode, RelativeTime, Row, Skeleton, Stack, Text, type Tone } from 'orca'
+import { avatarTone, diffBlocks, initialsOf, isBotLogin, keepLineBreaks } from '../model'
+import { type DiffState, type Loaded } from './state'
+
+
+/**
+ * The color of plain outlines. The theme's own hairline is 7% white in dark mode, too faint on the
+ * panel, and Box has no white border. Accent is the theme's primary color: near white in dark mode
+ * and near black in light mode, so outlines stay visible in both.
+ */
+export const OUTLINE: Tone = 'accent'
+
+/** A status color for a colored outline, or the light outline when the status is neutral. */
+export function outlineOf(tone: Tone): Tone {
+  return tone === 'neutral' ? OUTLINE : tone
+}
+
+/** A comment or description, with each of its lines on a line of its own, as on GitHub. */
+export function richText(body: string) {
+  return <Markdown content={keepLineBreaks(body)} />
+}
+
+/** One row of a list inside a light outline, so it stands apart from its neighbors. */
+export function framed(key: string, child: OrcaNode) {
+  return (
+    <Box key={key} border={OUTLINE} radius="md" padding="xs">
+      {child}
+    </Box>
+  )
+}
+
+/** `+12 −3 ■■■■□` in GitHub's colors. */
+export function diffStat(added: number, deleted: number) {
+  const blocks = diffBlocks(added, deleted)
+  return (
+    <Row gap="xs">
+      <Text tone="success" size="xs" weight="semibold">{`+${added}`}</Text>
+      <Text tone="danger" size="xs" weight="semibold">{`−${deleted}`}</Text>
+      <Text size="xs">
+        <Text tone="success">{'■'.repeat(blocks.added)}</Text>
+        <Text tone="danger">{'■'.repeat(blocks.deleted)}</Text>
+        <Text muted>{'■'.repeat(blocks.neutral)}</Text>
+      </Text>
+    </Row>
+  )
+}
+
+export function loadedView<T>(state: Loaded<T> | undefined, what: string, draw: (value: T) => OrcaNode): OrcaNode {
+  if (!state || state === 'loading') return <Skeleton lines={4} label={`Loading ${what}`} />
+  if ('error' in state) {
+    return (
+      <Callout tone="warning" title={`Could not read the ${what}`}>
+        <Text size="xs">{state.error}</Text>
+      </Callout>
+    )
+  }
+  return draw(state.value)
+}
+
+/** A loaded diff: a placeholder while it loads, the error, or the diff in GitHub's colors. */
+export function diffView(state: DiffState | undefined, label: string, failedHint: string): OrcaNode {
+  if (!state || state.state === 'loading') return <Skeleton lines={3} label={`Loading ${label}`} />
+  if (state.state === 'error') {
+    return (
+      <Callout tone="warning" title={`Could not read ${label}`}>
+        <Stack gap="xs">
+          <Text size="xs">{state.message}</Text>
+          <Text muted size="xs">{failedHint}</Text>
+        </Stack>
+      </Callout>
+    )
+  }
+  if (state.diff === '') return <Text muted size="xs">No text changes (a binary file or a mode change).</Text>
+  return (
+    <Stack gap="xs">
+      <CodeView code={state.diff} language="diff" label={label} maxHeight="lg" />
+      {state.truncated ? <Text muted size="xs">Cut short; it is too large to show whole.</Text> : null}
+    </Stack>
+  )
+}
+
+/** Who is who in a pull request: its bots, and the signed-in user. */
+export type People = { bots: readonly string[]; viewer: string | null }
+
+/**
+ * A round avatar with the login's initials. Orca panels cannot load GitHub's profile pictures
+ * (no network, and images must ship with the plugin), so the initials stand in for them.
+ */
+export function avatar(login: string, people: People) {
+  const mine = people.viewer !== null && login === people.viewer
+  // Your own avatar is filled; everyone else's gets a ring and letters in their own color.
+  const tone = avatarTone(login)
+  return (
+    <Box
+      radius="full"
+      width={24}
+      height={24}
+      align="center"
+      justify="center"
+      shrink={false}
+      background={mine ? 'accent' : 'muted'}
+      border={mine ? OUTLINE : outlineOf(tone)}
+    >
+      <Text size="xs" weight="semibold" tone={mine ? undefined : tone}>
+        {initialsOf(login)}
+      </Text>
+    </Box>
+  )
+}
+
+/** The avatar, the login, a You or bot tag, and when; the header of every comment. */
+export function authorLine(login: string, at: number, people: People) {
+  const mine = people.viewer !== null && login === people.viewer
+  return (
+    <Row gap="xs" align="center">
+      {avatar(login, people)}
+      <Text size="sm" weight="semibold">{login}</Text>
+      {mine ? <Badge tone="accent">You</Badge> : null}
+      {isBotLogin(login, people.bots) ? <Badge>bot</Badge> : null}
+      <Text muted size="xs">
+        <RelativeTime at={at} />
+      </Text>
+    </Row>
+  )
+}

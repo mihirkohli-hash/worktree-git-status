@@ -1,0 +1,70 @@
+{
+  "manifestVersion": 2,
+  "id": "worktree-git-status",
+  "name": "Worktree Git Status",
+  "version": "0.1.0",
+  "description": "The current chat's worktree as a GitHub pull request: merge box, checks, review threads, chats, changed files with diffs, stage, commit, push and history.",
+  "author": {
+    "name": "Mihir Kohli",
+    "url": "https://github.com/mihirkohli-hash"
+  },
+  "repository": "https://github.com/mihirkohli-hash/worktree-git-status",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.300"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "worktree-git-status",
+        "title": "Worktree Git Status",
+        "icon": "branch",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "commands": [
+      {
+        "id": "refresh",
+        "title": "Worktree Git Status: Refresh all worktrees"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "focused",
+        "text": "Git",
+        "icon": "branch",
+        "tooltip": "Git status of the focused worktree. Press to refresh.",
+        "command": "refresh"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.changed"
+      },
+      {
+        "on": "workspace.created"
+      },
+      {
+        "on": "workspace.removed"
+      },
+      {
+        "on": "agent.status.changed"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "agent:read"
+    }
+  ]
+}

@@ -2,8 +2,12 @@
   "manifestVersion": 2,
   "id": "worktree-git-status",
   "name": "Worktree Git Status",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The current chat's worktree as a GitHub pull request: merge box, checks, review threads, chats, changed files with diffs, stage, commit, push and history.",
+  "cover": {
+    "path": "images/cover.png",
+    "alt": "The panel showing a pull request with its merge box, checks and reviewers"
+  },
   "author": {
     "name": "Mihir Kohli",
     "url": "https://github.com/mihirkohli-hash"

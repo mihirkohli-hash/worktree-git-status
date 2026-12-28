@@ -2,6 +2,10 @@
 
 An Orca sidebar panel for working in several worktrees and chats at once. It shows the worktree of the chat you are in the way GitHub shows a pull request, and lets you act on it without leaving Orca.
 
+![The panel following a chat: its pull request with the merge box, checks, reviewers and the other open PRs of its worktrees](images/panel.png)
+
+*Sample data from the panel's `demo` check scenario (`src/panel.check.ts`).*
+
 ## What it shows
 
 A switch at the top chooses what the panel lists.

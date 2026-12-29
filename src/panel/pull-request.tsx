@@ -1,5 +1,5 @@
 // The pull request's Conversation and Checks tabs, its merge box, and the actions that change it.
-import { Badge, Box, Button, Callout, Card, CodeView, Collapsible, EmptyState, List, ListItem, Progress, read, RelativeTime, Row, set, shell, Stack, Text, Textarea, update } from 'orca'
+import { Badge, Box, Button, Callout, CodeView, Collapsible, EmptyState, List, ListItem, Progress, read, RelativeTime, Row, set, shell, Stack, Text, Textarea, update } from 'orca'
 import { canMergeNow, canToggleAutoMerge, canUpdateBranch, type CheckOutcome, failedRunIds, isReadyToMerge, type MergeMethod, mergeStatus, previewOf, type PullRequestInfo, type ReviewThread, threadsOfReview, type TimelineItem, timelineOf } from '../model'
 import { CHECK_LOOKS, REVIEW_LOOKS, STATUS_MARKS } from './format'
 import { act, commentOn, markReady, replyTo, rerunFailed, resolveThread, runPendingAction } from './actions'
@@ -15,15 +15,16 @@ export function prStateBadge(pr: PullRequestInfo) {
 /** GitHub's merge box: each merge-status row, the actions, and a link to the pull request. */
 export function mergeBox(workspaceId: string, pr: PullRequestInfo, fetchedAt: number) {
   return (
-    <Card key={`merge:${workspaceId}`} title="Merge status">
+    <Box key={`merge:${workspaceId}`} {...CARD} radius="md" padding="sm">
       <Stack gap="sm">
+        <Text weight="semibold">Merge status</Text>
         {pr.state === 'OPEN' ? (
           <Stack gap="xs">
             {mergeStatus(pr).map((row) => (
               <Box
                 key={row.title}
                 border={outlineOf(row.tone)}
-                background="muted"
+                background="none"
                 radius="md"
                 padding="xs"
               >
@@ -52,7 +53,7 @@ export function mergeBox(workspaceId: string, pr: PullRequestInfo, fetchedAt: nu
           </Button>
         </Row>
       </Stack>
-    </Card>
+    </Box>
   )
 }
 

@@ -1016,14 +1016,17 @@ test('shows the PR header and GitHub tabs with counts, and opens a PR file to it
   assert.ok(banner?.text.includes('1 check still running or queued. 1 conversation still open.'), banner?.text)
   const tiles = view.findAll({ type: 'Box' }).filter((b) => /tile:/.test(b.path)).map((b) => b.text)
   assert.deepEqual(tiles, ['Checks 4/5', 'Reviews 1 waiting', 'Threads 1 open', 'Files 2'])
-  // A status tile is outlined in its color; a plain one, and the header card, get the theme hairline
-  // on the lighter muted fill instead of the heavy accent outline.
+  // The panel sits on the lighter muted surface. A status tile is outlined in its color; a plain one,
+  // and the header card, get the theme hairline on that surface instead of the heavy accent outline.
+  const root = view.tree()
+  assert.ok(root !== null && typeof root !== 'string')
+  assert.deepEqual([root.type, root.props?.background], ['Box', 'muted'])
   const tileBoxes = view.findAll({ type: 'Box' }).filter((b) => /tile:/.test(b.path))
   assert.deepEqual(tileBoxes.map((b) => b.props.border), ['warning', 'warning', 'warning', true])
-  assert.deepEqual(tileBoxes.map((b) => b.props.background), ['muted', 'muted', 'muted', 'muted'])
+  assert.deepEqual(tileBoxes.map((b) => b.props.background), ['none', 'none', 'none', 'none'])
   const header = view.find({ type: 'Box', testId: 'header:wt-busy' })
   assert.equal(header?.props.border, true)
-  assert.equal(header?.props.background, 'muted')
+  assert.equal(header?.props.background, 'none')
   assert.ok(view.find({ type: 'Text', text: 'mihir wants to merge 1 commit into main from login-fix' }))
   assert.ok(view.find({ type: 'Text', text: '2 files' }))
   const badges = view.findAll({ type: 'Badge' }).map((b) => b.text)

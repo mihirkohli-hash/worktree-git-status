@@ -5,11 +5,11 @@ import { type DiffState, type Loaded } from './state'
 
 
 /**
- * Every card's surface: the theme's muted fill with its hairline. The fill is lighter than the
- * panel in dark mode and a soft gray in light mode, so cards stand apart in both without the heavy
- * accent outline, which is near white in dark mode and near black in light mode.
+ * Every card: the panel's own surface, set apart by the theme's hairline. A fill of its own would
+ * match the panel's muted surface in dark mode or sit darker than it in light mode, and the accent
+ * outline is near white in dark mode and near black in light mode, too heavy in both.
  */
-export const CARD = { background: 'muted', border: true } as const
+export const CARD = { background: 'none', border: true } as const
 
 // Secondary lines use the small size in the regular text color, never `muted`: the theme's muted
 // gray is too faint to read at that size, most of all in dark mode. Only decorative marks are muted.

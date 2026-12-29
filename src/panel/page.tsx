@@ -51,7 +51,7 @@ function statTiles(pr: PullRequestInfo) {
         <Box
           key={`tile:${tile.label}`}
           border={outlineOf(tile.tone)}
-          background="muted"
+          background="none"
           radius="md"
           padding="xs"
         >

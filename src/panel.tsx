@@ -1,7 +1,7 @@
 // The current chat's worktree, shown the way GitHub shows a pull request: the merge box, the
 // chats (agents) working in it, "Files changed" with diffs, and the commits. A switcher moves
 // between the other worktrees of the same repository.
-import { Button, Callout, Checkbox, EmptyState, Heading, IconButton, on, type PanelContext, plugin, RadioGroup, read, Row, Select, set, Skeleton, Stack, Text, update } from 'orca'
+import { Box, Button, Callout, Checkbox, EmptyState, Heading, IconButton, on, type PanelContext, plugin, RadioGroup, read, Row, Select, set, Skeleton, Stack, Text, update } from 'orca'
 import { ALL_CHATS, ALL_PROJECTS, changeCount, type ChatChoice, type ChatWorktrees, orderWorktrees, projectKeyOf, type WorktreeView } from './model'
 import {
   activeTab,
@@ -281,7 +281,17 @@ function chatContextLine(
   )
 }
 
+// Why: the whole panel sits on the theme's muted surface. It is lighter than Orca's panel
+// background in dark mode and a soft gray in light mode, so the panel reads light in both themes.
 export default function Panel() {
+  return (
+    <Box background="muted" minHeight="100%" padding="sm" radius="md">
+      {panelBody()}
+    </Box>
+  )
+}
+
+function panelBody() {
   const list = read(worktrees)
   const error = read(loadError)
   const refresh = (

@@ -1016,17 +1016,24 @@ test('shows the PR header and GitHub tabs with counts, and opens a PR file to it
   assert.ok(banner?.text.includes('1 check still running or queued. 1 conversation still open.'), banner?.text)
   const tiles = view.findAll({ type: 'Box' }).filter((b) => /tile:/.test(b.path)).map((b) => b.text)
   assert.deepEqual(tiles, ['Checks 4/5', 'Reviews 1 waiting', 'Threads 1 open', 'Files 2'])
-  // The theme hairline is nearly invisible on a dark panel, so plain outlines use the light accent.
-  const tileBorders = view.findAll({ type: 'Box' }).filter((b) => /tile:/.test(b.path)).map((b) => b.props.border)
-  assert.deepEqual(tileBorders, ['warning', 'warning', 'warning', 'accent'])
+  // A status tile is outlined in its color; a plain one, and the header card, get the theme hairline
+  // on the lighter muted fill instead of the heavy accent outline.
+  const tileBoxes = view.findAll({ type: 'Box' }).filter((b) => /tile:/.test(b.path))
+  assert.deepEqual(tileBoxes.map((b) => b.props.border), ['warning', 'warning', 'warning', true])
+  assert.deepEqual(tileBoxes.map((b) => b.props.background), ['muted', 'muted', 'muted', 'muted'])
   const header = view.find({ type: 'Box', testId: 'header:wt-busy' })
-  assert.equal(header?.props.border, 'accent')
+  assert.equal(header?.props.border, true)
+  assert.equal(header?.props.background, 'muted')
   assert.ok(view.find({ type: 'Text', text: 'mihir wants to merge 1 commit into main from login-fix' }))
   assert.ok(view.find({ type: 'Text', text: '2 files' }))
   const badges = view.findAll({ type: 'Badge' }).map((b) => b.text)
-  for (const expected of ['Open', 'linus', '✓ margaret', 'backend']) {
+  for (const expected of ['Open', 'linus', '✓ margaret']) {
     assert.ok(badges.includes(expected), `missing badge ${expected}: ${badges.join(', ')}`)
   }
+  // A label is a hairline pill, light in both themes, not a solid badge.
+  const label = view.findAll({ type: 'Box' }).find((b) => /label:backend/.test(b.path))
+  assert.equal(label?.text, 'backend')
+  assert.deepEqual([label?.props.border, label?.props.radius], [true, 'full'])
   // Review, checks and threads show in the banner and tiles, so the header chips leave them out.
   for (const repeated of ['Review required', 'Checks 4/5', '1 unresolved']) {
     assert.equal(badges.includes(repeated), false, `repeated badge ${repeated}`)
@@ -1356,9 +1363,9 @@ test('shows initials avatars with You and bot tags on comments and reviewers', a
     ]
   )
   // Others get a ring in their own color; your avatar is filled instead.
-  // cursor hashes to neutral, so its ring takes the light outline instead of the faint hairline.
+  // cursor hashes to neutral, so its ring is the plain theme hairline.
   assert.equal(avatarTone('cursor'), 'neutral')
-  assert.equal(avatars[0].props.border, 'accent')
+  assert.equal(avatars[0].props.border, true)
   assert.equal(avatars[1].props.border, 'accent')
   // Each line of a comment stays on its own line, as on GitHub.
   const bodies = view.findAll({ type: 'Markdown' }).map((m) => m.props.content)

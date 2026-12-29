@@ -7,7 +7,7 @@ import { act } from './actions'
 import { agentList } from './chats'
 import { checksTab, conversationTab, prStateBadge } from './pull-request'
 import { commitsTab } from './history'
-import { diffStat, OUTLINE, outlineOf } from './widgets'
+import { CARD, diffStat, outlineOf } from './widgets'
 import { filesChanged } from './files'
 import { prFilesTab } from './pr-files'
 
@@ -51,7 +51,7 @@ function statTiles(pr: PullRequestInfo) {
         <Box
           key={`tile:${tile.label}`}
           border={outlineOf(tile.tone)}
-          background="card"
+          background="muted"
           radius="md"
           padding="xs"
         >
@@ -82,7 +82,7 @@ export function prHeader(worktree: WorktreeView) {
     return (
       <Row gap="xs" wrap>
         <Badge>No pull request</Badge>
-        <Text muted size="xs">
+        <Text size="xs">
           {branch ? `${branch} has no pull request on GitHub yet.` : 'HEAD is detached, so there is no branch to look up.'}
         </Text>
       </Row>
@@ -92,17 +92,17 @@ export function prHeader(worktree: WorktreeView) {
   // Reviews, checks and threads have tiles of their own; the chips add what the tiles leave out.
   const chips = statusChips(pr).filter((chip) => chip.kind === 'branch' || chip.kind === 'merge' || chip.kind === 'state')
   return (
-    <Box key={`header:${worktree.workspaceId}`} border={OUTLINE} radius="lg" padding="sm" background="card">
+    <Box key={`header:${worktree.workspaceId}`} {...CARD} radius="lg" padding="sm">
     <Stack gap="xs">
       {verdictBanner(pr)}
       <Heading level={2}>{`${pr.title} #${pr.number}`}</Heading>
       <Row gap="xs" wrap>
         {prStateBadge(pr)}
-        <Text muted size="xs">{`${pr.author} wants to merge ${commits} into ${pr.baseRefName} from ${pr.headRefName}`}</Text>
+        <Text size="xs">{`${pr.author} wants to merge ${commits} into ${pr.baseRefName} from ${pr.headRefName}`}</Text>
       </Row>
       <Row gap="sm" wrap>
         {diffStat(pr.additions, pr.deletions)}
-        <Text muted size="xs">{`${pr.changedFiles} file${pr.changedFiles === 1 ? '' : 's'}`}</Text>
+        <Text size="xs">{`${pr.changedFiles} file${pr.changedFiles === 1 ? '' : 's'}`}</Text>
       </Row>
       {statTiles(pr)}
       {chips.length ? (
@@ -116,7 +116,7 @@ export function prHeader(worktree: WorktreeView) {
       ) : null}
       {pr.reviewers.length ? (
         <Row gap="xs" wrap>
-          <Text muted size="xs">Reviewers</Text>
+          <Text size="xs">Reviewers</Text>
           {pr.reviewers.map((reviewer) => {
             const looks = REVIEWER_LOOKS[reviewer.state]
             return (
@@ -130,11 +130,11 @@ export function prHeader(worktree: WorktreeView) {
       {pr.labels.length || pr.assignees.length ? (
         <Row gap="xs" wrap>
           {pr.labels.map((label) => (
-            <Badge key={`label:${label}`} tone="accent">
-              {label}
-            </Badge>
+            <Box key={`label:${label}`} border radius="full" paddingX="sm">
+              <Text size="xs">{label}</Text>
+            </Box>
           ))}
-          {pr.assignees.length ? <Text muted size="xs">{`Assigned to ${pr.assignees.join(', ')}`}</Text> : null}
+          {pr.assignees.length ? <Text size="xs">{`Assigned to ${pr.assignees.join(', ')}`}</Text> : null}
         </Row>
       ) : null}
     </Stack>
@@ -149,7 +149,7 @@ function localTab(worktree: WorktreeView, isChatWorktree: boolean) {
       {agentList(worktree.workspaceId, worktree.agents)}
       {filesChanged(worktree)}
       <Row justify="between">
-        <Text muted size="xs">
+        <Text size="xs">
           Updated <RelativeTime at={worktree.updatedAt} />
         </Text>
         {isChatWorktree ? null : (

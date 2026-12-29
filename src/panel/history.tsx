@@ -21,7 +21,7 @@ export function commitRow(workspaceId: string, commit: { sha: string; subject: s
       onChange={(next) => toggleCommit(workspaceId, commit.sha, next)}
     >
       <Stack gap="xs">
-        <Text muted size="xs">
+        <Text size="xs">
           Committed <RelativeTime at={commit.at} />
         </Text>
         {diffView(diff, `Commit ${commit.sha}`, 'This commit is not in your local repository yet; fetch to see it.')}
@@ -53,7 +53,7 @@ export function commitsTab(worktree: WorktreeView, pr: PullRequestInfo | null) {
           {pr.prCommits.map((c) => commitRow(workspaceId, c))}
         </Stack>
       ) : git ? (
-        commitList(workspaceId, git) ?? <Text muted size="xs">No commits that are not on the remote yet.</Text>
+        commitList(workspaceId, git) ?? <Text size="xs">No commits that are not on the remote yet.</Text>
       ) : null}
       {git ? commitGraph(worktree) : null}
     </Stack>
@@ -91,7 +91,7 @@ export function commitGraph(worktree: WorktreeView) {
             ? loadedView(shown.diff, 'commit', (diff: FileDiff) => (
                 <Stack gap="xs">
                   <CodeView code={diff.diff} language="diff" label={`Commit ${shown.sha}`} maxHeight="lg" />
-                  {diff.truncated ? <Text muted size="xs">Commit cut short; it is too large to show whole.</Text> : null}
+                  {diff.truncated ? <Text size="xs">Commit cut short; it is too large to show whole.</Text> : null}
                 </Stack>
               ))
             : null}

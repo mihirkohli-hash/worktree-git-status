@@ -99,7 +99,7 @@ export function setup(ctx: PanelContext): void {
 function worktreeDetail(worktree: WorktreeView, isChatWorktree: boolean) {
   return (
     <Stack gap="md">
-      <Text muted size="xs">{summary(worktree)}</Text>
+      <Text size="xs">{summary(worktree)}</Text>
       {prHeader(worktree)}
       {worktreeTabs(worktree, isChatWorktree)}
     </Stack>
@@ -159,7 +159,7 @@ function chatFollowing(links: ChatLinksState | undefined, open: boolean, pinned:
   return (
     <Stack gap="xs">
       <Row gap="xs" align="center">
-        <Text muted size="xs">Following</Text>
+        <Text size="xs">Following</Text>
         <Button
           size="xs"
           variant="ghost"
@@ -179,7 +179,7 @@ function chatFollowing(links: ChatLinksState | undefined, open: boolean, pinned:
             Unpin
           </Button>
         ) : (
-          <Text muted size="xs">{byTab ? 'follows the chat tab in front' : 'follows the chat you message'}</Text>
+          <Text size="xs">{byTab ? 'follows the chat tab in front' : 'follows the chat you message'}</Text>
         )}
       </Row>
       {open ? (
@@ -196,7 +196,7 @@ function chatFollowing(links: ChatLinksState | undefined, open: boolean, pinned:
       ) : null}
       {open && !byTab ? (
         <Stack gap="none">
-          <Text muted size="xs">Skip when following the chat you message:</Text>
+          <Text size="xs">Skip when following the chat you message:</Text>
           {links.chats.map((c) => (
             <Checkbox
               key={`mute:${c.sessionId}`}
@@ -239,10 +239,10 @@ function chatScopeNote(links: ChatLinksState | undefined, chat: ChatWorktrees | 
   const who = chat.sessionId === ALL_CHATS ? 'these chats work' : 'this chat works'
   const found = `${chat.chat.length} worktree${chat.chat.length === 1 ? '' : 's'} ${who} in`
   if (chat.stackChecked === false) {
-    return <Text muted size="xs">{`${found} · checking for stacked PRs`}</Text>
+    return <Text size="xs">{`${found} · checking for stacked PRs`}</Text>
   }
   return (
-    <Text muted size="xs">
+    <Text size="xs">
       {stacked ? `${found} · ${stacked} stacked on or under them` : found}
     </Text>
   )
@@ -271,7 +271,7 @@ function chatContextLine(
   const moved = choice !== null && selected.workspaceId !== related[0]?.workspaceId
   return (
     <Row justify="between">
-      <Text muted size="xs">{what}</Text>
+      <Text size="xs">{what}</Text>
       {moved ? (
         <Button size="xs" variant="ghost" onPress={back}>
           Back to the latest
@@ -387,7 +387,7 @@ export default function Panel() {
         </Callout>
       ) : null}
       {!chat && focusedId && isChatWorktree ? (
-        <Text muted size="xs">
+        <Text size="xs">
           {related.length > 1
             ? `This chat's worktree · ${related.length - 1} more in ${
                 project === ALL_PROJECTS ? 'all projects' : projectName(project)
@@ -397,7 +397,7 @@ export default function Panel() {
       ) : null}
       {!chat && focusedId && !isChatWorktree ? (
         <Row justify="between">
-          <Text muted size="xs">
+          <Text size="xs">
             {sameProject || !selected ? 'Another worktree of this project' : `A worktree of ${projectName(projectKeyOf(selected))}`}
           </Text>
           <Button size="xs" variant="ghost" onPress={backToChat}>

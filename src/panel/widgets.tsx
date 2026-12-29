@@ -5,15 +5,18 @@ import { type DiffState, type Loaded } from './state'
 
 
 /**
- * The color of plain outlines. The theme's own hairline is 7% white in dark mode, too faint on the
- * panel, and Box has no white border. Accent is the theme's primary color: near white in dark mode
- * and near black in light mode, so outlines stay visible in both.
+ * Every card's surface: the theme's muted fill with its hairline. The fill is lighter than the
+ * panel in dark mode and a soft gray in light mode, so cards stand apart in both without the heavy
+ * accent outline, which is near white in dark mode and near black in light mode.
  */
-export const OUTLINE: Tone = 'accent'
+export const CARD = { background: 'muted', border: true } as const
 
-/** A status color for a colored outline, or the light outline when the status is neutral. */
-export function outlineOf(tone: Tone): Tone {
-  return tone === 'neutral' ? OUTLINE : tone
+// Secondary lines use the small size in the regular text color, never `muted`: the theme's muted
+// gray is too faint to read at that size, most of all in dark mode. Only decorative marks are muted.
+
+/** A status color for a tile's outline, or the plain hairline when the status is neutral. */
+export function outlineOf(tone: Tone): Tone | true {
+  return tone === 'neutral' ? true : tone
 }
 
 /** A comment or description, with each of its lines on a line of its own, as on GitHub. */
@@ -24,7 +27,7 @@ export function richText(body: string) {
 /** One row of a list inside a light outline, so it stands apart from its neighbors. */
 export function framed(key: string, child: OrcaNode) {
   return (
-    <Box key={key} border={OUTLINE} radius="md" padding="xs">
+    <Box key={key} {...CARD} radius="md" padding="xs">
       {child}
     </Box>
   )
@@ -66,16 +69,16 @@ export function diffView(state: DiffState | undefined, label: string, failedHint
       <Callout tone="warning" title={`Could not read ${label}`}>
         <Stack gap="xs">
           <Text size="xs">{state.message}</Text>
-          <Text muted size="xs">{failedHint}</Text>
+          <Text size="xs">{failedHint}</Text>
         </Stack>
       </Callout>
     )
   }
-  if (state.diff === '') return <Text muted size="xs">No text changes (a binary file or a mode change).</Text>
+  if (state.diff === '') return <Text size="xs">No text changes (a binary file or a mode change).</Text>
   return (
     <Stack gap="xs">
       <CodeView code={state.diff} language="diff" label={label} maxHeight="lg" />
-      {state.truncated ? <Text muted size="xs">Cut short; it is too large to show whole.</Text> : null}
+      {state.truncated ? <Text size="xs">Cut short; it is too large to show whole.</Text> : null}
     </Stack>
   )
 }
@@ -100,7 +103,7 @@ export function avatar(login: string, people: People) {
       justify="center"
       shrink={false}
       background={mine ? 'accent' : 'muted'}
-      border={mine ? OUTLINE : outlineOf(tone)}
+      border={mine ? 'accent' : outlineOf(tone)}
     >
       <Text size="xs" weight="semibold" tone={mine ? undefined : tone}>
         {initialsOf(login)}
@@ -118,7 +121,7 @@ export function authorLine(login: string, at: number, people: People) {
       <Text size="sm" weight="semibold">{login}</Text>
       {mine ? <Badge tone="accent">You</Badge> : null}
       {isBotLogin(login, people.bots) ? <Badge>bot</Badge> : null}
-      <Text muted size="xs">
+      <Text size="xs">
         <RelativeTime at={at} />
       </Text>
     </Row>

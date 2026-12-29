@@ -4,7 +4,7 @@ import { canMergeNow, canToggleAutoMerge, canUpdateBranch, type CheckOutcome, fa
 import { CHECK_LOOKS, REVIEW_LOOKS, STATUS_MARKS } from './format'
 import { act, commentOn, markReady, replyTo, rerunFailed, resolveThread, runPendingAction } from './actions'
 import { actionBusy, actionError, commentDrafts, pendingAction, type PrAction, replyDrafts } from './state'
-import { authorLine, framed, OUTLINE, type People, richText } from './widgets'
+import { authorLine, CARD, framed, outlineOf, type People, richText } from './widgets'
 
 export function prStateBadge(pr: PullRequestInfo) {
   if (pr.state === 'MERGED') return <Badge tone="accent">Merged</Badge>
@@ -22,8 +22,8 @@ export function mergeBox(workspaceId: string, pr: PullRequestInfo, fetchedAt: nu
             {mergeStatus(pr).map((row) => (
               <Box
                 key={row.title}
-                border={row.tone === 'neutral' ? true : row.tone}
-                background="card"
+                border={outlineOf(row.tone)}
+                background="muted"
                 radius="md"
                 padding="xs"
               >
@@ -38,13 +38,13 @@ export function mergeBox(workspaceId: string, pr: PullRequestInfo, fetchedAt: nu
             ))}
           </Stack>
         ) : (
-          <Text muted size="xs">
+          <Text size="xs">
             {pr.state === 'MERGED' ? 'This pull request was merged.' : 'This pull request was closed.'}
           </Text>
         )}
         {prActions(workspaceId, pr)}
         <Row justify="between">
-          <Text muted size="xs">
+          <Text size="xs">
             Checked <RelativeTime at={fetchedAt} />
           </Text>
           <Button size="xs" variant="outline" icon="open-external" onPress={act(() => shell.openExternal(pr.url))}>
@@ -83,7 +83,7 @@ function timelineEntry(workspaceId: string, pr: PullRequestInfo, item: TimelineI
           {looks ? <Badge tone={looks.tone}>{looks.label}</Badge> : <Badge>Comment</Badge>}
         </Row>
         {item.body ? (
-          <Box border radius="md" padding="sm" background="card">
+          <Box {...CARD} radius="md" padding="sm">
             {richText(item.body)}
           </Box>
         ) : null}
@@ -124,11 +124,11 @@ export function conversationTab(workspaceId: string, pr: PullRequestInfo, fetche
           description={pr.body ? previewOf(pr.body) : `${pr.author} opened this pull request`}
         >
           <Stack gap="xs">
-            <Text muted size="xs">
+            <Text size="xs">
               {`${pr.author} opened `}
               <RelativeTime at={pr.createdAt} />
             </Text>
-            {pr.body ? richText(pr.body) : <Text muted size="xs">No description provided.</Text>}
+            {pr.body ? richText(pr.body) : <Text size="xs">No description provided.</Text>}
           </Stack>
         </Collapsible>
       )}
@@ -156,7 +156,7 @@ export function checksTab(workspaceId: string, pr: PullRequestInfo) {
       {prFailure(workspaceId)}
       {rerunnable > 0 ? (
         <Row justify="between">
-          <Text muted size="xs">{`${rerunnable} GitHub Actions run${rerunnable === 1 ? '' : 's'} failed`}</Text>
+          <Text size="xs">{`${rerunnable} GitHub Actions run${rerunnable === 1 ? '' : 's'} failed`}</Text>
           <Button size="xs" variant="outline" icon="refresh" disabled={read(actionBusy)} onPress={() => rerunFailed(workspaceId)}>
             Re-run failed checks
           </Button>
@@ -240,7 +240,7 @@ function threadView(workspaceId: string, thread: ReviewThread, index: number, pe
           </Row>
         ))}
         {thread.moreComments > 0 ? (
-          <Text muted size="xs">{`${thread.moreComments} more replies on GitHub`}</Text>
+          <Text size="xs">{`${thread.moreComments} more replies on GitHub`}</Text>
         ) : null}
         {threadId ? (
           <Textarea
@@ -284,7 +284,7 @@ function threadView(workspaceId: string, thread: ReviewThread, index: number, pe
 /** One comment as a card: who wrote it (avatar, name, You or bot) and when, then its text. */
 function commentCard(key: string, author: string, at: number, body: string, people: People) {
   return (
-    <Box key={key} border radius="md" padding="sm" background="card">
+    <Box key={key} {...CARD} radius="md" padding="sm">
       <Stack gap="xs">
         {authorLine(author, at, people)}
         {body ? richText(body) : null}
@@ -309,7 +309,7 @@ function commentBox(workspaceId: string, pr: PullRequestInfo) {
   const busy = read(actionBusy)
   const draft = read(commentDrafts)[workspaceId] ?? ''
   return (
-    <Box key={`comment:${workspaceId}`} border={OUTLINE} radius="md" padding="sm">
+    <Box key={`comment:${workspaceId}`} {...CARD} radius="md" padding="sm">
       <Stack gap="xs">
         <Text size="xs" weight="semibold">Add a comment</Text>
         <Textarea

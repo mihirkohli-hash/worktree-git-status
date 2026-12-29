@@ -38,7 +38,7 @@ export function agentList(workspaceId: string, agents: AgentInfo[]) {
             >
               <Row gap="xs">
                 <Badge tone={state.tone}>{state.label}</Badge>
-                <Text muted size="xs">
+                <Text size="xs">
                   <RelativeTime at={agent.since} />
                 </Text>
               </Row>

@@ -61,7 +61,7 @@ export function prFilesTab(workspaceId: string, pr: PullRequestInfo) {
       </Row>
       {pr.files.map((file) => prFileRow(workspaceId, file))}
       {pr.files.length < pr.changedFiles ? (
-        <Text muted size="xs">{`GitHub listed ${pr.files.length} of ${pr.changedFiles} files; open the PR on GitHub for the rest.`}</Text>
+        <Text size="xs">{`GitHub listed ${pr.files.length} of ${pr.changedFiles} files; open the PR on GitHub for the rest.`}</Text>
       ) : null}
     </Stack>
   )

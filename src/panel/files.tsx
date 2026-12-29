@@ -32,7 +32,7 @@ export function fileRow(workspaceId: string, kind: ChangeKind, file: FileChange,
         {file.added !== null || file.deleted !== null
           ? diffStat(file.added ?? 0, file.deleted ?? 0)
           : null}
-        {isFolder ? <Text muted size="xs">A new folder that git does not track yet.</Text> : null}
+        {isFolder ? <Text size="xs">A new folder that git does not track yet.</Text> : null}
         {!isFolder && (!diff || diff.state === 'loading') ? <Skeleton lines={3} label="Loading diff" /> : null}
         {diff?.state === 'error' ? (
           <Callout tone="warning" title="Could not read the diff">
@@ -40,13 +40,13 @@ export function fileRow(workspaceId: string, kind: ChangeKind, file: FileChange,
           </Callout>
         ) : null}
         {diff?.state === 'ready' && diff.diff === '' ? (
-          <Text muted size="xs">No text changes (binary file or mode change).</Text>
+          <Text size="xs">No text changes (binary file or mode change).</Text>
         ) : null}
         {diff?.state === 'ready' && diff.diff !== '' ? (
           <CodeView code={diff.diff} language="diff" label={`Diff of ${file.path}`} maxHeight="lg" />
         ) : null}
         {diff?.state === 'ready' && diff.truncated ? (
-          <Text muted size="xs">Diff cut short. Open it side by side to see all of it.</Text>
+          <Text size="xs">Diff cut short. Open it side by side to see all of it.</Text>
         ) : null}
         {fileActions(workspaceId, kind, file)}
         <Row gap="xs">
@@ -266,10 +266,10 @@ export function filesChanged(worktree: WorktreeView) {
         <Heading level={3}>{`Files changed (${count})`}</Heading>
         {count > 0 ? diffStat(totals.added, totals.deleted) : null}
       </Row>
-      {count === 0 ? <Text muted size="xs">No uncommitted changes.</Text> : null}
+      {count === 0 ? <Text size="xs">No uncommitted changes.</Text> : null}
       {SECTIONS.map((section) => fileSection(workspaceId, section.kind, section.label, section.files(git)))}
-      {git.truncated > 0 ? <Text muted size="xs">{`${git.truncated} more files not listed`}</Text> : null}
-      {read(gitBusy) ? <Text muted size="xs">{read(gitBusy)}</Text> : null}
+      {git.truncated > 0 ? <Text size="xs">{`${git.truncated} more files not listed`}</Text> : null}
+      {read(gitBusy) ? <Text size="xs">{read(gitBusy)}</Text> : null}
       {gitFailure(workspaceId)}
       {commitAndPush(worktree, git)}
     </Stack>

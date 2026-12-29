@@ -83,10 +83,10 @@ export function prOverview(project: string, focusKey: string, chatInWorktree: bo
             <Text size="xs">{held.error}</Text>
           </Callout>
         ) : null}
-        {known && known.length === 0 ? <Text muted size="xs">No open pull requests in these worktrees.</Text> : null}
+        {known && known.length === 0 ? <Text size="xs">No open pull requests in these worktrees.</Text> : null}
         {known && known.length > 0 ? filterButtons(known, active) : null}
         {known && known.length > 0 && shown.length === 0 ? (
-          <Text muted size="xs">No open pull request matches this filter.</Text>
+          <Text size="xs">No open pull request matches this filter.</Text>
         ) : null}
         {/* One list per row, so each pull request sits in its own outline. */}
         {shown.map((item) =>

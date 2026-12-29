@@ -130,7 +130,7 @@ export function prHeader(worktree: WorktreeView) {
       {pr.labels.length || pr.assignees.length ? (
         <Row gap="xs" wrap>
           {pr.labels.map((label) => (
-            <Box key={`label:${label}`} border radius="full" paddingX="sm">
+            <Box key={`label:${label}`} border="accent" radius="full" paddingX="sm">
               <Text size="xs">{label}</Text>
             </Box>
           ))}

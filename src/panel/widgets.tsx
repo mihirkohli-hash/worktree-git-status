@@ -5,18 +5,19 @@ import { type DiffState, type Loaded } from './state'
 
 
 /**
- * Every card: the panel's own surface, set apart by the theme's hairline. A fill of its own would
- * match the panel's muted surface in dark mode or sit darker than it in light mode, and the accent
- * outline is near white in dark mode and near black in light mode, too heavy in both.
+ * Every card: the panel's own surface with the accent outline. A fill of its own would match the
+ * panel's muted surface in dark mode or sit darker than it in light mode. The theme's hairline is
+ * too faint on that surface, while accent (near white in dark mode, near black in light mode)
+ * keeps each box's edge clear in both.
  */
-export const CARD = { background: 'none', border: true } as const
+export const CARD = { background: 'none', border: 'accent' } as const
 
 // Secondary lines use the small size in the regular text color, never `muted`: the theme's muted
 // gray is too faint to read at that size, most of all in dark mode. Only decorative marks are muted.
 
-/** A status color for a tile's outline, or the plain hairline when the status is neutral. */
-export function outlineOf(tone: Tone): Tone | true {
-  return tone === 'neutral' ? true : tone
+/** A status color for a box's outline, or the accent outline when the status is neutral. */
+export function outlineOf(tone: Tone): Tone {
+  return tone === 'neutral' ? 'accent' : tone
 }
 
 /** A comment or description, with each of its lines on a line of its own, as on GitHub. */

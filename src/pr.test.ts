@@ -7,6 +7,7 @@ import {
   MAX_DESCRIPTION_CHARS,
   mergePullRequest,
   parsePullRequest,
+  parseReviews,
   parseThreads,
   replyToThread,
   repoOf,
@@ -150,8 +151,8 @@ test('lists checks failing first with their workflow and log link, and cleans up
     { name: 'CI / unit', outcome: 'successful', url: 'https://github.com/acme/web/runs/1' }
   ])
   assert.deepEqual(info.reviews, [
-    { author: 'review-bot', state: 'COMMENTED', at: Date.parse('2026-12-12T10:00:00Z'), body: 'One finding.' },
-    { author: 'ada', state: 'APPROVED', at: Date.parse('2026-12-10T10:00:00Z'), body: 'Looks good.' }
+    { id: null, author: 'review-bot', state: 'COMMENTED', at: Date.parse('2026-12-12T10:00:00Z'), body: 'One finding.' },
+    { id: null, author: 'ada', state: 'APPROVED', at: Date.parse('2026-12-10T10:00:00Z'), body: 'Looks good.' }
   ])
   assert.equal(info.approvals, 1)
   assert.equal(info.comments[0].body, `${'x'.repeat(600)}…`)
@@ -295,7 +296,8 @@ test('reads review threads unresolved first, with outdated lines and reply count
           author: 'review-bot',
           at: Date.parse('2026-12-02T00:00:00Z'),
           body: 'Possible defect.',
-          url: 'https://github.com/acme/web/pull/12#discussion_review-bot'
+          url: 'https://github.com/acme/web/pull/12#discussion_review-bot',
+          reviewId: null
         }
       ],
       moreComments: 24
@@ -307,7 +309,7 @@ test('reads review threads unresolved first, with outdated lines and reply count
       resolved: true,
       outdated: false, diffHunk: '',
       comments: [
-        { author: 'ada', at: Date.parse('2026-12-01T00:00:00Z'), body: 'Done.', url: 'https://github.com/acme/web/pull/12#discussion_ada' }
+        { author: 'ada', at: Date.parse('2026-12-01T00:00:00Z'), body: 'Done.', url: 'https://github.com/acme/web/pull/12#discussion_ada', reviewId: null }
       ],
       moreComments: 0
     }
@@ -727,9 +729,58 @@ test('orders threads by file then line, and fills a thread with no comments', ()
   assert.deepEqual(parseThreads(undefined), [])
 })
 
+test('reads every review with its id, and the review each comment was written in', () => {
+  const answer = {
+    data: {
+      repository: {
+        pullRequest: {
+          reviews: {
+            nodes: [
+              { id: 'R1', state: 'COMMENTED', body: '', submittedAt: '2026-12-02T00:00:00Z', author: { login: 'coderabbitai', __typename: 'Bot' } },
+              { id: 'R2', state: 'PENDING', body: 'draft', submittedAt: null, author: { login: 'ada', __typename: 'User' } },
+              { id: 'R3', state: 'COMMENTED', body: '', submittedAt: '2026-12-03T00:00:00Z', author: { login: 'ada', __typename: 'User' } }
+            ]
+          },
+          reviewThreads: {
+            nodes: [
+              {
+                path: 'src/a.ts',
+                line: 3,
+                comments: {
+                  totalCount: 2,
+                  nodes: [
+                    { author: { login: 'coderabbitai', __typename: 'Bot' }, body: 'Bug.', pullRequestReview: { id: 'R1' } },
+                    { author: { login: 'ada', __typename: 'User' }, body: 'Fixed.', pullRequestReview: { id: 'R3' } }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+  const reviews = parseReviews(answer)
+
+  // A draft review is only its author's, so it is left out.
+  assert.deepEqual(reviews?.map((r) => [r.id, r.author]), [['R1', 'coderabbitai'], ['R3', 'ada']])
+  assert.deepEqual(parseThreads(answer)[0].comments.map((c) => c.reviewId), ['R1', 'R3'])
+  assert.deepEqual(botsInThreads(answer), ['coderabbitai'])
+  // The timeline takes every review; approvals still count each person's latest only.
+  const info = parsePullRequest({ ...waiting, latestReviews: [] }, { reviews })
+  assert.deepEqual(info.reviews.map((r) => r.id), ['R3', 'R1'])
+  assert.equal(parseReviews({ data: { repository: { pullRequest: {} } } }), null)
+})
+
+test('keeps the finding of a bot comment whose log section would fill the length limit', () => {
+  const body = `<details>\n<summary>Analysis chain</summary>\n\n${'log line\n'.repeat(200)}</details>\n\nThe guard is missing.`
+  const [thread] = parseThreads(threadsAnswer([{ comments: { totalCount: 1, nodes: [{ body }] } }]))
+  assert.ok(thread.comments[0].body.endsWith('The guard is missing.'), thread.comments[0].body)
+})
+
 test('reads a thread comment with no author, date or link', () => {
   const [thread] = parseThreads(threadsAnswer([{ comments: { totalCount: 0, nodes: [{ author: null }] } }]))
-  assert.deepEqual(thread.comments, [{ author: 'unknown', at: 0, body: '', url: null }])
+  assert.deepEqual(thread.comments, [{ author: 'unknown', at: 0, body: '', url: null, reviewId: null }])
   assert.equal(thread.moreComments, 0)
 })
 

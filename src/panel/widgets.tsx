@@ -1,6 +1,7 @@
 // Small drawing helpers shared by the panel sections.
-import { Badge, Box, Callout, CodeView, Markdown, type OrcaNode, RelativeTime, Row, Skeleton, Stack, Text, type Tone } from 'orca'
-import { avatarTone, diffBlocks, initialsOf, isBotLogin, keepLineBreaks } from '../model'
+import { Badge, Box, Callout, CodeView, Collapsible, Markdown, type OrcaNode, RelativeTime, Row, Skeleton, Stack, Text, type Tone } from 'orca'
+import { type BodyPart, bodyParts } from '../comment-body'
+import { avatarTone, diffBlocks, initialsOf, isBotLogin, keepLineBreaks, previewOf } from '../model'
 import { type DiffState, type Loaded } from './state'
 
 
@@ -20,9 +21,48 @@ export function outlineOf(tone: Tone): Tone {
   return tone === 'neutral' ? 'accent' : tone
 }
 
-/** A comment or description, with each of its lines on a line of its own, as on GitHub. */
-export function richText(body: string) {
-  return <Markdown content={keepLineBreaks(body)} />
+/**
+ * A comment or description: its prose with each line on a line of its own, as on GitHub, and its
+ * code blocks and <details> sections collapsed, so the prose reads first. `key` names this text
+ * on the page, so each section keeps its own open state.
+ */
+export function richText(body: string, key: string): OrcaNode {
+  const parts = bodyParts(body)
+  if (parts.length === 1 && parts[0].kind === 'text') return <Markdown content={keepLineBreaks(parts[0].text)} />
+  return <Stack gap="xs">{parts.map((part, i) => bodyPart(part, `${key}:${i}`))}</Stack>
+}
+
+function bodyPart(part: BodyPart, key: string): OrcaNode {
+  if (part.kind === 'text') return <Markdown key={key} content={keepLineBreaks(part.text)} />
+  if (part.kind === 'code') {
+    return codeSection(key, part.code, part.language, part.language ? `Code · ${part.language}` : 'Code')
+  }
+  return (
+    <Collapsible key={key} title={part.summary} description={sectionSize(part.parts)}>
+      <Stack gap="xs">{part.parts.map((inner, i) => bodyPart(inner, `${key}:${i}`))}</Stack>
+    </Collapsible>
+  )
+}
+
+/**
+ * Code behind a collapsed header that says how long it is; open, its long lines wrap to the
+ * panel's width instead of scrolling sideways.
+ */
+export function codeSection(key: string, code: string, language: string, title: string, label = title): OrcaNode {
+  const lines = code.split('\n').length
+  return (
+    <Collapsible key={key} title={title} description={`${lines} line${lines === 1 ? '' : 's'}`}>
+      <CodeView code={code} language={language || undefined} label={label} wrap maxHeight="md" />
+    </Collapsible>
+  )
+}
+
+/** What a collapsed <details> section holds: its first words, or how many code blocks. */
+function sectionSize(parts: readonly BodyPart[]): string {
+  const text = parts.find((part) => part.kind === 'text')
+  if (text) return previewOf(text.text)
+  const code = parts.filter((part) => part.kind === 'code').length
+  return code ? `${code} code block${code === 1 ? '' : 's'}` : ''
 }
 
 /** One row of a list inside a light outline, so it stands apart from its neighbors. */

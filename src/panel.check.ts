@@ -92,8 +92,15 @@ const loginPr: PullRequestInfo = {
     { name: 'build', outcome: 'successful', url: null }
   ],
   reviews: [
-    { author: 'alan-turing', state: 'CHANGES_REQUESTED', at: ago(20), body: 'One case left: a return path with a full URL to another site.' },
-    { author: 'grace-hopper', state: 'APPROVED', at: ago(60), body: 'Reads well. Thanks for the test.' }
+    { id: 'review-3', author: 'ada-lovelace', state: 'COMMENTED', at: ago(12), body: '' },
+    {
+      id: 'review-2',
+      author: 'alan-turing',
+      state: 'CHANGES_REQUESTED',
+      at: ago(20),
+      body: 'One case left: a return path with a full URL to another site.\n```ts\nredirectTo(\'https://other.example/\')\n```'
+    },
+    { id: 'review-1', author: 'grace-hopper', state: 'APPROVED', at: ago(60), body: 'Reads well. Thanks for the test.' }
   ],
   comments: [{ author: 'ada-lovelace', at: ago(15), body: 'Good catch, fixing it now.' }],
   threads: [
@@ -105,8 +112,8 @@ const loginPr: PullRequestInfo = {
       outdated: false,
       diffHunk: '@@ -12,6 +12,10 @@\n+  const target = new URL(returnTo, origin)\n+  if (target.origin !== origin) return "/"',
       comments: [
-        { author: 'alan-turing', at: ago(20), body: 'Should this also refuse `//other.example`?', url: null },
-        { author: 'ada-lovelace', at: ago(12), body: 'Yes. The URL check covers it; I added a test.', url: null }
+        { author: 'alan-turing', at: ago(20), body: 'Should this also refuse `//other.example`?', url: null, reviewId: 'review-2' },
+        { author: 'ada-lovelace', at: ago(12), body: 'Yes. The URL check covers it; I added a test.', url: null, reviewId: 'review-3' }
       ],
       moreComments: 0
     }

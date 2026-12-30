@@ -10,7 +10,7 @@ import {
   summarizePullRequest,
   initialsOf,
   isBotLogin,
-  threadsOfReview,
+  reviewConversations,
   tilesOf,
   verdictOf,
   canMergeNow,
@@ -250,16 +250,38 @@ test('an approved PR GitHub has not finished checking reads as approved, in gree
   assert.equal(verdictOf({ ...basePr, mergeState: 'UNKNOWN', mergeable: 'UNKNOWN' }).title, 'Open')
 })
 
-test('finds the conversations a review started by author and submit time', () => {
+test('without review ids, finds the conversations a review started by author and submit time', () => {
   const thread = (author: string, at: number) => ({
     id: 't', path: 'a', line: 1, resolved: false, outdated: false, diffHunk: '',
-    comments: [{ author, at, body: 'x', url: null }], moreComments: 0
+    comments: [{ author, at, body: 'x', url: null, reviewId: null }], moreComments: 0
   })
   const minute = 60_000
   const threads = [thread('ada', 10 * minute), thread('ada', 10 * minute + 30_000), thread('grace', 10 * minute), thread('ada', 40 * minute)]
-  assert.deepEqual(threadsOfReview(threads, 'ada', 10 * minute + 5_000), [0, 1])
-  assert.deepEqual(threadsOfReview(threads, 'grace', 10 * minute), [2])
-  assert.deepEqual(threadsOfReview(threads, 'ada', 20 * minute), [])
+  const review = (author: string, at: number) => ({ id: null, author, at })
+  assert.deepEqual(reviewConversations(threads, review('ada', 10 * minute + 5_000)), { started: [0, 1], replies: [] })
+  assert.deepEqual(reviewConversations(threads, review('grace', 10 * minute)), { started: [2], replies: [] })
+  assert.deepEqual(reviewConversations(threads, review('ada', 20 * minute)), { started: [], replies: [] })
+})
+
+test('with review ids, finds the conversations a review started and the replies it added elsewhere', () => {
+  const comment = (author: string, reviewId: string) => ({ author, at: 0, body: 'x', url: null, reviewId })
+  const thread = (...comments: ReturnType<typeof comment>[]) => ({
+    id: 't', path: 'a', line: 1, resolved: false, outdated: false, diffHunk: '', comments, moreComments: 0
+  })
+  const threads = [
+    thread(comment('bot', 'r1'), comment('ada', 'r2')),
+    thread(comment('ada', 'r2')),
+    thread(comment('bot', 'r1'), comment('grace', 'r3'), comment('ada', 'r2'))
+  ]
+  // A reply-only review: its id matches replies, never the bot's opening comments.
+  assert.deepEqual(reviewConversations(threads, { id: 'r2', author: 'ada', at: 0 }), {
+    started: [1],
+    replies: [
+      { thread: 0, comment: 1 },
+      { thread: 2, comment: 2 }
+    ]
+  })
+  assert.deepEqual(reviewConversations(threads, { id: 'r1', author: 'bot', at: 0 }), { started: [0, 2], replies: [] })
 })
 
 test('makes avatar initials from a login: two words, camel case, digits and separators split words', () => {
@@ -377,8 +399,8 @@ test('lists reviews and comments newest first, keeping their order when they sha
   const timeline = timelineOf({
     ...basePr,
     reviews: [
-      { author: 'ada', state: 'APPROVED', at: 300, body: '' },
-      { author: 'bob', state: 'COMMENTED', at: 100, body: 'early' }
+      { id: null, author: 'ada', state: 'APPROVED', at: 300, body: '' },
+      { id: null, author: 'bob', state: 'COMMENTED', at: 100, body: 'early' }
     ],
     comments: [
       { author: 'cy', at: 200, body: 'middle' },

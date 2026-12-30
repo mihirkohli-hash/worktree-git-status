@@ -1,4 +1,5 @@
 // Reads a branch's GitHub pull request through `gh`. Worker-only: it runs a process.
+import { condenseBody } from './comment-body'
 import { runGh } from './git'
 import { failedRunIds, preferredMergeMethod } from './model'
 import type {
@@ -49,15 +50,21 @@ const MAX_COMMENTS = 10
 const MAX_BODY_CHARS = 600
 const MAX_THREADS = 50
 const MAX_THREAD_COMMENTS = 20
+const MAX_REVIEWS = 30
 /** Longer descriptions are cut, with the rest left on GitHub, to keep a render within Orca's limits. */
 export const MAX_DESCRIPTION_CHARS = 12_000
 const MAX_PR_COMMITS = 100
 const MAX_PR_FILES = 300
 
-// `gh pr view` has no field for inline review threads, so they come from GitHub's GraphQL API.
+// `gh pr view` has no field for inline review threads, and gives only each person's latest
+// review, so threads and every review come from GitHub's GraphQL API. Each comment names its
+// review, so the panel nests a review's comments under it.
 const THREADS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
+      reviews(last: ${MAX_REVIEWS}) {
+        nodes { id state body submittedAt author { login __typename } }
+      }
       reviewThreads(first: ${MAX_THREADS}) {
         nodes {
           id
@@ -68,7 +75,7 @@ const THREADS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
           originalLine
           comments(first: ${MAX_THREAD_COMMENTS}) {
             totalCount
-            nodes { author { login __typename } body createdAt url diffHunk }
+            nodes { author { login __typename } body createdAt url diffHunk pullRequestReview { id } }
           }
         }
       }
@@ -148,8 +155,7 @@ function listChecks(checks: RawCheck[]): CheckItem[] {
 
 /** Drops bots' hidden HTML markers and shortens long text, so a comment stays readable. */
 export function shortenBody(body: string | undefined): string {
-  const text = (body ?? '').replace(/<!--[\s\S]*?-->/g, '').trim()
-  return text.length > MAX_BODY_CHARS ? `${text.slice(0, MAX_BODY_CHARS).trimEnd()}…` : text
+  return condenseBody(body ?? '', MAX_BODY_CHARS)
 }
 
 function timeOf(iso: string | undefined): number {
@@ -169,6 +175,10 @@ function summarizeChecks(checks: RawCheck[]): CheckSummary {
   return summary
 }
 
+type RawAuthorTyped = { login?: string; __typename?: string } | null | undefined
+
+type RawReview = { id?: string; state?: string; body?: string; submittedAt?: string; author?: RawAuthorTyped }
+
 type RawThread = {
   id?: string
   isResolved?: boolean
@@ -178,7 +188,16 @@ type RawThread = {
   originalLine?: number | null
   comments?: {
     totalCount?: number
-    nodes?: { author?: { login?: string; __typename?: string } | null; body?: string; createdAt?: string; url?: string; diffHunk?: string }[] | null
+    nodes?:
+      | {
+          author?: RawAuthorTyped
+          body?: string
+          createdAt?: string
+          url?: string
+          diffHunk?: string
+          pullRequestReview?: { id?: string } | null
+        }[]
+      | null
   } | null
 }
 
@@ -191,18 +210,26 @@ export function lastLines(hunk: string, count: number): string {
   return lines.slice(-count).join('\n')
 }
 
+type RawPullRequestNodes = {
+  reviews?: { nodes?: RawReview[] | null } | null
+  reviewThreads?: { nodes?: RawThread[] | null } | null
+}
+
+function pullRequestOf(answer: unknown): RawPullRequestNodes | undefined {
+  return (answer as { data?: { repository?: { pullRequest?: RawPullRequestNodes | null } | null } } | null)?.data
+    ?.repository?.pullRequest ?? undefined
+}
+
 /** Review threads from the GraphQL answer, unresolved first, then by file and line. */
 export function parseThreads(answer: unknown): ReviewThread[] {
-  const nodes = (
-    answer as { data?: { repository?: { pullRequest?: { reviewThreads?: { nodes?: RawThread[] | null } | null } | null } | null } }
-  )?.data?.repository?.pullRequest?.reviewThreads?.nodes
-  return (nodes ?? [])
+  return (pullRequestOf(answer)?.reviewThreads?.nodes ?? [])
     .map((t): ReviewThread => {
       const comments = (t.comments?.nodes ?? []).map((c) => ({
         author: c.author?.login ?? 'unknown',
         at: timeOf(c.createdAt),
         body: shortenBody(c.body),
-        url: c.url ?? null
+        url: c.url ?? null,
+        reviewId: c.pullRequestReview?.id ?? null
       }))
       return {
         id: t.id ?? null,
@@ -221,13 +248,33 @@ export function parseThreads(answer: unknown): ReviewThread[] {
     )
 }
 
+/**
+ * Every submitted review from the GraphQL answer, or null when it holds none, such as an answer
+ * from before reviews were asked for. A draft review (PENDING) is only its author's, so it is left out.
+ */
+export function parseReviews(answer: unknown): ReviewItem[] | null {
+  const nodes = pullRequestOf(answer)?.reviews?.nodes
+  if (!nodes) return null
+  return nodes
+    .filter((r) => r.state !== 'PENDING')
+    .map(
+      (r): ReviewItem => ({
+        id: r.id ?? null,
+        author: r.author?.login ?? 'unknown',
+        state: r.state ?? 'COMMENTED',
+        at: timeOf(r.submittedAt),
+        body: shortenBody(r.body)
+      })
+    )
+}
+
 async function readThreads(
   worktreePath: string,
   prUrl: string,
   number: number
-): Promise<{ threads: ReviewThread[]; bots: string[] }> {
+): Promise<{ threads: ReviewThread[]; reviews: ReviewItem[] | null; bots: string[] }> {
   const repo = repoOf(prUrl)
-  if (!repo) return { threads: [], bots: [] }
+  if (!repo) return { threads: [], reviews: null, bots: [] }
   const [owner, name] = repo.split('/')
   try {
     const out = await runGh(worktreePath, [
@@ -243,10 +290,10 @@ async function readThreads(
       `number=${number}`
     ])
     const answer: unknown = JSON.parse(out)
-    return { threads: parseThreads(answer), bots: botsInThreads(answer) }
+    return { threads: parseThreads(answer), reviews: parseReviews(answer), bots: botsInThreads(answer) }
   } catch {
     // The merge box still works without threads; GitHub may refuse the query for a token scope.
-    return { threads: [], bots: [] }
+    return { threads: [], reviews: null, bots: [] }
   }
 }
 
@@ -283,13 +330,27 @@ export type PullRequestExtras = {
   behindBy?: number | null
   autoMergeMethod?: MergeMethod | null
   threads?: ReviewThread[]
+  /** Every review, from GraphQL; null falls back to each person's latest review. */
+  reviews?: ReviewItem[] | null
   bots?: string[]
   viewer?: string | null
 }
 
 export function parsePullRequest(raw: RawPullRequest, extras: PullRequestExtras = {}): PullRequestInfo {
   const { behindBy = null, autoMergeMethod = null, threads = [], bots = [], viewer = null } = extras
+  // Approvals count each person's latest review only, as GitHub's merge rules do.
   const reviews = raw.latestReviews ?? []
+  const timelineReviews =
+    extras.reviews ??
+    reviews.map(
+      (r): ReviewItem => ({
+        id: null,
+        author: r.author?.login ?? 'unknown',
+        state: r.state ?? 'COMMENTED',
+        at: timeOf(r.submittedAt),
+        body: shortenBody(r.body)
+      })
+    )
   const decision = raw.reviewDecision
   return {
     number: raw.number,
@@ -336,16 +397,7 @@ export function parsePullRequest(raw: RawPullRequest, extras: PullRequestExtras 
     autoMergeMethod,
     behindBy,
     checkList: listChecks(raw.statusCheckRollup ?? []),
-    reviews: reviews
-      .map(
-        (r): ReviewItem => ({
-          author: r.author?.login ?? 'unknown',
-          state: r.state ?? 'COMMENTED',
-          at: timeOf(r.submittedAt),
-          body: shortenBody(r.body)
-        })
-      )
-      .sort((a, b) => b.at - a.at),
+    reviews: [...timelineReviews].sort((a, b) => b.at - a.at),
     comments: (raw.comments ?? [])
       .map(
         (c): CommentItem => ({ author: c.author?.login ?? 'unknown', at: timeOf(c.createdAt), body: shortenBody(c.body) })
@@ -377,12 +429,12 @@ export async function readPullRequest(worktreePath: string, branch: string): Pro
   const raw = JSON.parse(out) as RawPullRequest
   const pending = Promise.all([readThreads(worktreePath, raw.url, raw.number), readViewer(worktreePath)])
   if (raw.state !== 'OPEN') {
-    const [{ threads, bots }, viewer] = await pending
-    return parsePullRequest(raw, { threads, bots, viewer })
+    const [{ threads, reviews, bots }, viewer] = await pending
+    return parsePullRequest(raw, { threads, reviews, bots, viewer })
   }
   const [behindBy, method] = await Promise.all([commitsBehind(worktreePath, raw), mergeMethodFor(worktreePath, raw.url)])
-  const [{ threads, bots }, viewer] = await pending
-  return parsePullRequest(raw, { behindBy, autoMergeMethod: method, threads, bots, viewer })
+  const [{ threads, reviews, bots }, viewer] = await pending
+  return parsePullRequest(raw, { behindBy, autoMergeMethod: method, threads, reviews, bots, viewer })
 }
 
 /** `owner/repo` from a pull request URL such as https://github.com/acme/web/pull/12. */
@@ -619,14 +671,14 @@ export async function mergePullRequest(worktreePath: string, number: number, met
 
 /** Logins the GraphQL answer types as Bot, such as GitHub apps that review code. */
 export function botsInThreads(answer: unknown): string[] {
-  const nodes = (
-    answer as { data?: { repository?: { pullRequest?: { reviewThreads?: { nodes?: RawThread[] | null } | null } | null } | null } }
-  )?.data?.repository?.pullRequest?.reviewThreads?.nodes
+  const pr = pullRequestOf(answer)
+  const authors = [
+    ...(pr?.reviews?.nodes ?? []).map((review) => review.author),
+    ...(pr?.reviewThreads?.nodes ?? []).flatMap((thread) => (thread.comments?.nodes ?? []).map((c) => c.author))
+  ]
   const bots = new Set<string>()
-  for (const thread of nodes ?? []) {
-    for (const comment of thread.comments?.nodes ?? []) {
-      if (comment.author?.__typename === 'Bot' && comment.author.login) bots.add(comment.author.login)
-    }
+  for (const author of authors) {
+    if (author?.__typename === 'Bot' && author.login) bots.add(author.login)
   }
   return [...bots]
 }

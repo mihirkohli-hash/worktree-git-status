@@ -367,7 +367,7 @@ test('groups checks by result with links to their logs, and lists reviews and co
       { name: 'CI / lint', outcome: 'failed', url: 'https://github.com/acme/web/runs/2' },
       { name: 'ci/preview', outcome: 'pending', url: null }
     ],
-    reviews: [{ author: 'ada', state: 'CHANGES_REQUESTED', at: 1000, body: 'Please add a **test**.' }],
+    reviews: [{ id: null, author: 'ada', state: 'CHANGES_REQUESTED', at: 1000, body: 'Please add a **test**.' }],
     comments: [{ author: 'grace', at: 900, body: 'Deployed to preview.' }]
   }
   const host = mockHost({
@@ -925,8 +925,8 @@ test('opens each review conversation to its replies, unresolved ones first', asy
         resolved: false,
         outdated: false, diffHunk: '',
         comments: [
-          { author: 'ada', at: 900, body: 'Should this **redirect**?', url: 'https://github.com/acme/web/pull/12#discussion_r1' },
-          { author: 'grace', at: 950, body: 'Yes, to the login page.', url: null }
+          { author: 'ada', at: 900, body: 'Should this **redirect**?', url: 'https://github.com/acme/web/pull/12#discussion_r1', reviewId: null },
+          { author: 'grace', at: 950, body: 'Yes, to the login page.', url: null, reviewId: null }
         ],
         moreComments: 0
       },
@@ -990,7 +990,7 @@ test('shows the PR header and GitHub tabs with counts, and opens a PR file to it
         line: 3,
         resolved: false,
         outdated: false, diffHunk: '',
-        comments: [{ author: 'ada', at: 950, body: 'Why?', url: null }],
+        comments: [{ author: 'ada', at: 950, body: 'Why?', url: null, reviewId: null }],
         moreComments: 1
       }
     ]
@@ -1138,7 +1138,7 @@ test('replies to and resolves a review thread, comments, re-runs failed checks a
         line: 12,
         resolved: false,
         outdated: false, diffHunk: '',
-        comments: [{ author: 'ada', at: 900, body: 'Why?', url: null }],
+        comments: [{ author: 'ada', at: 900, body: 'Why?', url: null, reviewId: null }],
         moreComments: 0
       }
     ]
@@ -1255,9 +1255,9 @@ test('nests a conversation under its code: the snippet, the first comment, then 
         outdated: false,
         diffHunk: '-if names:\n+if names and folded:',
         comments: [
-          { author: 'ada', at: 900, body: 'Does this cover an empty list?', url: null },
-          { author: 'mihir', at: 950, body: 'Yes, see the new test.', url: null },
-          { author: 'ada', at: 990, body: 'Thanks.', url: null }
+          { author: 'ada', at: 900, body: 'Does this cover an empty list?', url: null, reviewId: null },
+          { author: 'mihir', at: 950, body: 'Yes, see the new test.', url: null, reviewId: null },
+          { author: 'ada', at: 990, body: 'Thanks.', url: null, reviewId: null }
         ],
         moreComments: 0
       }
@@ -1272,7 +1272,14 @@ test('nests a conversation under its code: the snippet, the first comment, then 
   const view = await mount(panel, { host })
   await focusOn(view, '/repo/login-fix')
 
-  assert.equal(view.find({ type: 'CodeView', label: 'Code at src/gate.py:12' })?.props.code, '-if names:\n+if names and folded:')
+  // The code it was left on starts collapsed, so the conversation reads first.
+  const code = view.find({ type: 'Collapsible', label: 'Code' })
+  assert.equal(code?.props.description, '2 lines')
+  assert.equal(view.find({ type: 'CodeView', label: 'Code at src/gate.py:12' }), null)
+  await view.toggle(code!)
+  const snippet = view.find({ type: 'CodeView', label: 'Code at src/gate.py:12' })
+  assert.equal(snippet?.props.code, '-if names:\n+if names and folded:')
+  assert.equal(snippet?.props.wrap, true)
   // The first comment stands alone; each reply sits in an indented row (keyed r:N) after a ↳.
   const bodies = view.findAll({ type: 'Markdown' })
   const inReply = (content: string) => /[./]r:\d+(\/|$)/.test(bodies.find((m) => m.props.content === content)?.path ?? '')
@@ -1288,7 +1295,7 @@ test('nests a conversation under its code: the snippet, the first comment, then 
 test('opens a review to the code conversations it started, nested under it', async () => {
   const reviewed: PullRequestInfo = {
     ...reviewWanted,
-    reviews: [{ author: 'ada', state: 'COMMENTED', at: 1_000_000, body: '' }],
+    reviews: [{ id: null, author: 'ada', state: 'COMMENTED', at: 1_000_000, body: '' }],
     threads: [
       {
         id: 'T1',
@@ -1297,7 +1304,7 @@ test('opens a review to the code conversations it started, nested under it', asy
         resolved: false,
         outdated: false,
         diffHunk: '+gate()',
-        comments: [{ author: 'ada', at: 1_000_500, body: 'Is this awaited?', url: null }],
+        comments: [{ author: 'ada', at: 1_000_500, body: 'Is this awaited?', url: null, reviewId: null }],
         moreComments: 0
       }
     ]
@@ -1315,8 +1322,100 @@ test('opens a review to the code conversations it started, nested under it', asy
   assert.equal(entry?.props.description, '1 comment on the code')
   assert.equal(entry?.disabled, false)
   await view.toggle(entry!)
-  const nested = view.findAll({ type: 'Collapsible' }).find((c) => /timeline:.*nested:0/.test(c.path))
-  assert.equal(nested?.label, 'src/gate.py:4')
+  // The conversation also shows in the Conversations list; this one sits under the review.
+  const conversations = view.findAll({ type: 'Collapsible', label: 'src/gate.py:4' })
+  assert.ok(conversations.some((c) => /timeline:.*started:0/.test(c.path)))
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.warnings, [])
+  await view.unmount()
+})
+
+test('nests a review of replies alone under it, each reply under the conversation it answers', async () => {
+  const replied: PullRequestInfo = {
+    ...reviewWanted,
+    reviews: [
+      { id: 'R1', author: 'cursor', state: 'COMMENTED', at: 1_000_000, body: '' },
+      { id: 'R2', author: 'ada', state: 'COMMENTED', at: 2_000_000, body: '' }
+    ],
+    threads: [
+      {
+        id: 'T1',
+        path: 'src/gate.py',
+        line: 4,
+        resolved: true,
+        outdated: false,
+        diffHunk: '',
+        comments: [
+          { author: 'cursor', at: 1_000_000, body: 'Is this awaited?', url: null, reviewId: 'R1' },
+          { author: 'ada', at: 2_000_000, body: 'Yes, fixed in the next commit.', url: null, reviewId: 'R2' }
+        ],
+        moreComments: 0
+      }
+    ]
+  }
+  const host = mockHost({
+    requests: {
+      'status.list': () => ({ worktrees: [busy] }),
+      'pr.get': () => ({ pr: replied, error: null, fetchedAt: 3_000_000 })
+    }
+  })
+  const view = await mount(panel, { host })
+  await focusOn(view, '/repo/login-fix')
+
+  // Not an empty "Commented": it says it replied, and how often.
+  const entry = view.find({ type: 'Collapsible', label: 'ada replied' })
+  assert.equal(entry?.props.description, '1 reply')
+  assert.equal(entry?.disabled, false)
+  await view.toggle(entry!)
+  const context = view.find({ type: 'Text', text: 'In reply to cursor on src/gate.py:4' })
+  assert.ok(context && /timeline:.*reply:0:1/.test(context.path), context?.path)
+  const reply = view.findAll({ type: 'Markdown' }).find((m) => m.props.content === 'Yes, fixed in the next commit.')
+  assert.ok(reply && /timeline:.*reply:0:1/.test(reply.path), reply?.path)
+  // The review that started the conversation still nests it.
+  assert.equal(view.find({ type: 'Collapsible', label: 'cursor · Commented' })?.props.description, '1 comment on the code')
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.warnings, [])
+  await view.unmount()
+})
+
+test('collapses the code and <details> sections of a comment, so its prose reads first', async () => {
+  const body = [
+    'The guard is missing.',
+    '```ts',
+    'if (!user) return',
+    'redirect(user)',
+    '```',
+    '<details><summary>Analysis chain</summary>',
+    'Ran a search.',
+    '</details>'
+  ].join('\n')
+  const commented: PullRequestInfo = {
+    ...reviewWanted,
+    reviews: [{ id: 'R1', author: 'cursor', state: 'COMMENTED', at: 1_000_000, body }],
+    threads: []
+  }
+  const host = mockHost({
+    requests: {
+      'status.list': () => ({ worktrees: [busy] }),
+      'pr.get': () => ({ pr: commented, error: null, fetchedAt: 2_000_000 })
+    }
+  })
+  const view = await mount(panel, { host })
+  await focusOn(view, '/repo/login-fix')
+  await view.toggle(view.find({ type: 'Collapsible', label: 'cursor · Commented' })!)
+
+  assert.ok(view.findAll({ type: 'Markdown' }).some((m) => m.props.content === 'The guard is missing.'))
+  const code = view.find({ type: 'Collapsible', label: 'Code · ts' })
+  assert.equal(code?.props.description, '2 lines')
+  assert.equal(view.find({ type: 'CodeView' }), null)
+  const details = view.find({ type: 'Collapsible', label: 'Analysis chain' })
+  assert.equal(details?.props.description, 'Ran a search.')
+  assert.equal(view.findAll({ type: 'Markdown' }).some((m) => m.props.content === 'Ran a search.'), false)
+
+  await view.toggle(code!)
+  const shown = view.find({ type: 'CodeView' })
+  assert.equal(shown?.props.code, 'if (!user) return\nredirect(user)')
+  assert.equal(shown?.props.language, 'ts')
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
@@ -1340,8 +1439,8 @@ test('shows initials avatars with You and bot tags on comments and reviewers', a
         outdated: false,
         diffHunk: '',
         comments: [
-          { author: 'cursor', at: 900, body: 'Possible bug.\nSee line 2.', url: null },
-          { author: 'mihir-kohli', at: 950, body: 'Fixed.', url: null }
+          { author: 'cursor', at: 900, body: 'Possible bug.\nSee line 2.', url: null, reviewId: null },
+          { author: 'mihir-kohli', at: 950, body: 'Fixed.', url: null, reviewId: null }
         ],
         moreComments: 0
       }

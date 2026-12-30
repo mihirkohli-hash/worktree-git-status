@@ -24,7 +24,7 @@ A worktree switcher moves between the listed worktrees, and "Back to this chat's
 The worktree's page is laid out like its GitHub pull request:
 
 * **Header.** Title and number, Open / Draft / Merged / Closed, "author wants to merge N commits into base from head", the line totals, a strip of what it waits on (review required, checks 7/8, conflicts, behind, unresolved threads, ready to merge), reviewers with where each stands, labels and assignees.
-* **Conversation.** The description, then reviews and comments oldest first (each opens to its text), the inline review conversations by file and line (unresolved first, resolved ones grouped), the merge box, and a comment box.
+* **Conversation.** The merge box and a comment box, then reviews and comments newest first, each opening to its text. A review nests what it wrote on the code: the conversations it started, and its replies, each under the conversation it answers. Then the inline review conversations by file and line (unresolved first, resolved ones grouped), and the description. Code blocks, `<details>` sections and the code a conversation was left on start collapsed, so long bot reviews read as their findings first.
   * In a conversation: **Reply**, **Resolve conversation** or **Unresolve**.
   * In the merge box: **Merge pull request** (confirms first, names the merge method, and says when review is not done), **Ready for review** for a draft, **Update branch** and **Enable / Disable auto-merge** (each confirms first).
   * **Comment** on the pull request.

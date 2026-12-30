@@ -126,6 +126,8 @@ export type CheckItem = {
 }
 
 export type ReviewItem = {
+  /** GitHub's id for the review; null when it came from `gh pr view`, which gives none. */
+  id: string | null
   author: string
   /** APPROVED, CHANGES_REQUESTED, COMMENTED or DISMISSED. */
   state: string
@@ -140,6 +142,8 @@ export type CommentItem = { author: string; at: number; body: string }
 export type ThreadComment = CommentItem & {
   /** The comment on GitHub; null when GitHub gives none. */
   url: string | null
+  /** The review it was written in; null when GitHub gives none. */
+  reviewId: string | null
 }
 
 /** One inline review conversation on a line of code, with its replies. */
@@ -599,13 +603,13 @@ export function statusChips(pr: PullRequestInfo): Chip[] {
 }
 
 export type TimelineItem =
-  | { kind: 'review'; author: string; at: number; state: string; body: string }
+  | { kind: 'review'; id: string | null; author: string; at: number; state: string; body: string }
   | { kind: 'comment'; author: string; at: number; body: string }
 
 /** Reviews and conversation comments, newest first, so the latest activity is read first. */
 export function timelineOf(pr: PullRequestInfo): TimelineItem[] {
   const items: TimelineItem[] = [
-    ...pr.reviews.map((r): TimelineItem => ({ kind: 'review', author: r.author, at: r.at, state: r.state, body: r.body })),
+    ...pr.reviews.map((r): TimelineItem => ({ kind: 'review', id: r.id, author: r.author, at: r.at, state: r.state, body: r.body })),
     ...pr.comments.map((c): TimelineItem => ({ kind: 'comment', author: c.author, at: c.at, body: c.body }))
   ]
   return items.sort((a, b) => b.at - a.at)
@@ -833,17 +837,37 @@ export function tilesOf(pr: PullRequestInfo): Tile[] {
 /** A review's line comments are written when it is submitted; this allows for a slow submit. */
 const REVIEW_THREAD_WINDOW_MS = 5 * 60_000
 
+/** What a review wrote on the code, by index into `threads`. */
+export type ReviewConversations = {
+  /** Conversations the review started. */
+  started: number[]
+  /** Replies it added to conversations that others, or earlier reviews, started. */
+  replies: { thread: number; comment: number }[]
+}
+
 /**
- * The conversations a review started: those whose first comment is by the review's author and
- * was written around when the review was submitted. GitHub nests them under the review.
+ * The conversations a review started and the replies it added, which GitHub nests under it.
+ * Comments name their review when GraphQL gave ids. Without ids, a conversation counts as
+ * started by the review when its first comment is by the review's author, written around when
+ * the review was submitted; replies cannot be told apart then.
  */
-export function threadsOfReview(threads: readonly ReviewThread[], author: string, at: number): number[] {
-  const indexes: number[] = []
+export function reviewConversations(
+  threads: readonly ReviewThread[],
+  review: { id: string | null; author: string; at: number }
+): ReviewConversations {
+  const found: ReviewConversations = { started: [], replies: [] }
   threads.forEach((thread, i) => {
-    const first = thread.comments[0]
-    if (first && first.author === author && Math.abs(first.at - at) <= REVIEW_THREAD_WINDOW_MS) indexes.push(i)
+    thread.comments.forEach((comment, c) => {
+      const mine =
+        review.id !== null && comment.reviewId !== null
+          ? comment.reviewId === review.id
+          : c === 0 && comment.author === review.author && Math.abs(comment.at - review.at) <= REVIEW_THREAD_WINDOW_MS
+      if (!mine) return
+      if (c === 0) found.started.push(i)
+      else found.replies.push({ thread: i, comment: c })
+    })
   })
-  return indexes
+  return found
 }
 
 /**

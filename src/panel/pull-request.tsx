@@ -1,10 +1,10 @@
 // The pull request's Conversation and Checks tabs, its merge box, and the actions that change it.
-import { Badge, Box, Button, Callout, CodeView, Collapsible, EmptyState, List, ListItem, Progress, read, RelativeTime, Row, set, shell, Stack, Text, Textarea, update } from 'orca'
-import { canMergeNow, canToggleAutoMerge, canUpdateBranch, type CheckOutcome, failedRunIds, isReadyToMerge, type MergeMethod, mergeStatus, previewOf, type PullRequestInfo, type ReviewThread, threadsOfReview, type TimelineItem, timelineOf } from '../model'
+import { Badge, Box, Button, Callout, Collapsible, EmptyState, List, ListItem, type OrcaNode, Progress, read, RelativeTime, Row, set, shell, Stack, Text, Textarea, update } from 'orca'
+import { canMergeNow, canToggleAutoMerge, canUpdateBranch, type CheckOutcome, failedRunIds, isReadyToMerge, type MergeMethod, mergeStatus, previewOf, type PullRequestInfo, reviewConversations, type ReviewConversations, type ReviewThread, type TimelineItem, timelineOf } from '../model'
 import { CHECK_LOOKS, REVIEW_LOOKS, STATUS_MARKS } from './format'
 import { act, commentOn, markReady, replyTo, rerunFailed, resolveThread, runPendingAction } from './actions'
 import { actionBusy, actionError, commentDrafts, pendingAction, type PrAction, replyDrafts } from './state'
-import { authorLine, CARD, framed, outlineOf, type People, richText } from './widgets'
+import { authorLine, CARD, codeSection, framed, outlineOf, type People, richText } from './widgets'
 
 export function prStateBadge(pr: PullRequestInfo) {
   if (pr.state === 'MERGED') return <Badge tone="accent">Merged</Badge>
@@ -58,44 +58,79 @@ export function mergeBox(workspaceId: string, pr: PullRequestInfo, fetchedAt: nu
 }
 
 
+const NO_CONVERSATIONS: ReviewConversations = { started: [], replies: [] }
+
+/** "2 comments on the code · 3 replies" for a review's collapsed header. */
+function onCodeSummary({ started, replies }: ReviewConversations): string {
+  const parts = [
+    started.length ? `${started.length} comment${started.length === 1 ? '' : 's'} on the code` : '',
+    replies.length ? `${replies.length} repl${replies.length === 1 ? 'y' : 'ies'}` : ''
+  ]
+  return parts.filter(Boolean).join(' · ')
+}
+
 /**
- * One review or comment of the timeline; opens on click to its text and, for a review, the
- * code conversations it started, nested under it as on GitHub.
+ * One review or comment of the timeline; opens on click to its text and, for a review, what it
+ * wrote on the code, nested under it as on GitHub: the conversations it started, then its
+ * replies to others, each under the conversation it answers.
  */
 function timelineEntry(workspaceId: string, pr: PullRequestInfo, item: TimelineItem) {
   // Keyed by who and when, not by place, so a new comment on top leaves the open ones open.
   const key = `timeline:${workspaceId}:${item.kind}:${item.author}:${item.at}`
   const looks = item.kind === 'review' ? (REVIEW_LOOKS[item.state] ?? REVIEW_LOOKS.COMMENTED) : null
-  const title = looks ? `${item.author} · ${looks.label}` : `${item.author} commented`
-  const started = item.kind === 'review' ? threadsOfReview(pr.threads, item.author, item.at) : []
-  const onCode = started.length ? `${started.length} comment${started.length === 1 ? '' : 's'} on the code` : ''
-  const description = item.body ? previewOf(item.body) : onCode || 'No text'
+  const wrote = item.kind === 'review' ? reviewConversations(pr.threads, item) : NO_CONVERSATIONS
+  const onCode = onCodeSummary(wrote)
+  // A review of replies alone reads as replies, not as an empty "Commented".
+  const repliesOnly = item.kind === 'review' && item.state === 'COMMENTED' && !item.body && wrote.started.length === 0 && wrote.replies.length > 0
+  const title = repliesOnly ? `${item.author} replied` : looks ? `${item.author} · ${looks.label}` : `${item.author} commented`
+  const preview = item.body ? previewOf(item.body) : ''
   return framed(
     key,
     <Collapsible
       key={key}
       title={title}
-      description={item.body && onCode ? `${description} · ${onCode}` : description}
-      disabled={!item.body && started.length === 0}
+      description={[preview, onCode].filter(Boolean).join(' · ') || 'No text'}
+      disabled={!item.body && !onCode}
     >
       <Stack gap="xs">
         <Row gap="xs" align="center" wrap>
           {authorLine(item.author, item.at, pr)}
-          {looks ? <Badge tone={looks.tone}>{looks.label}</Badge> : <Badge>Comment</Badge>}
+          {repliesOnly ? <Badge>Reply</Badge> : looks ? <Badge tone={looks.tone}>{looks.label}</Badge> : <Badge>Comment</Badge>}
         </Row>
         {item.body ? (
           <Box {...CARD} radius="md" padding="sm">
-            {richText(item.body)}
+            {richText(item.body, `${key}:body`)}
           </Box>
         ) : null}
-        {started.map((i) => (
-          <Row key={`nested:${i}`} gap="xs" align="start">
-            <Text muted size="sm">↳</Text>
-            <Box grow>{threadView(workspaceId, pr.threads[i], i, pr)}</Box>
-          </Row>
-        ))}
+        {wrote.started.map((i) => nested(`started:${i}`, threadView(workspaceId, pr.threads[i], i, pr)))}
+        {wrote.replies.map(({ thread, comment }) =>
+          nested(`reply:${thread}:${comment}`, replyInContext(key, pr.threads[thread], comment, pr))
+        )}
       </Stack>
     </Collapsible>
+  )
+}
+
+/** Indents `child` under what it belongs to, as GitHub nests replies. */
+function nested(key: string, child: OrcaNode) {
+  return (
+    <Row key={key} gap="xs" align="start">
+      <Text muted size="sm">↳</Text>
+      <Box grow>{child}</Box>
+    </Row>
+  )
+}
+
+/** A reply shown under a review: where it was left and whom it answers, then the reply. */
+function replyInContext(key: string, thread: ReviewThread, index: number, people: People) {
+  const reply = thread.comments[index]
+  const first = thread.comments[0]
+  const where = first ? `${first.author} on ${threadTitle(thread)}` : threadTitle(thread)
+  return (
+    <Stack gap="xs">
+      <Text size="xs">{`In reply to ${where}`}</Text>
+      {commentCard(`${key}:reply:${threadTitle(thread)}:${index}`, reply.author, reply.at, reply.body, people)}
+    </Stack>
   )
 }
 
@@ -129,7 +164,7 @@ export function conversationTab(workspaceId: string, pr: PullRequestInfo, fetche
               {`${pr.author} opened `}
               <RelativeTime at={pr.createdAt} />
             </Text>
-            {pr.body ? richText(pr.body) : <Text size="xs">No description provided.</Text>}
+            {pr.body ? richText(pr.body, `description:${workspaceId}:body`) : <Text size="xs">No description provided.</Text>}
           </Stack>
         </Collapsible>
       )}
@@ -206,11 +241,11 @@ export function threadTitle(thread: ReviewThread): string {
 }
 
 function threadView(workspaceId: string, thread: ReviewThread, index: number, people: People) {
-  const replies = thread.comments.length + thread.moreComments
+  const count = thread.comments.length + thread.moreComments
   const state = [
     thread.resolved ? 'Resolved' : 'Unresolved',
     thread.outdated ? 'outdated' : '',
-    `${replies} comment${replies === 1 ? '' : 's'}`,
+    `${count} comment${count === 1 ? '' : 's'}`,
     thread.comments[0] ? `started by ${thread.comments[0].author}` : ''
   ]
     .filter(Boolean)
@@ -219,27 +254,17 @@ function threadView(workspaceId: string, thread: ReviewThread, index: number, pe
   const threadId = thread.id
   const busy = read(actionBusy)
   const draft = threadId ? (read(replyDrafts)[threadId] ?? '') : ''
+  const key = `thread:${workspaceId}:${index}`
+  const [first, ...replies] = thread.comments
   return (
-    <Collapsible
-      key={`thread:${workspaceId}:${index}`}
-      title={threadTitle(thread)}
-      description={state}
-      defaultOpen={!thread.resolved}
-    >
+    <Collapsible key={key} title={threadTitle(thread)} description={state} defaultOpen={!thread.resolved}>
       <Stack gap="sm">
-        {thread.diffHunk ? (
-          <CodeView code={thread.diffHunk} language="diff" label={`Code at ${threadTitle(thread)}`} maxHeight="sm" />
-        ) : null}
-        {thread.comments[0]
-          ? commentCard('c:0', thread.comments[0].author, thread.comments[0].at, thread.comments[0].body, people)
-          : null}
+        {thread.diffHunk ? codeSection(`${key}:code`, thread.diffHunk, 'diff', 'Code', `Code at ${threadTitle(thread)}`) : null}
+        {first ? commentCard(`${key}:c:0`, first.author, first.at, first.body, people) : null}
         {/* Replies sit indented under the comment that started the conversation, as on GitHub. */}
-        {thread.comments.slice(1).map((comment, i) => (
-          <Row key={`r:${i}`} gap="xs" align="start">
-            <Text muted size="sm">↳</Text>
-            <Box grow>{commentCard(`c:${i + 1}`, comment.author, comment.at, comment.body, people)}</Box>
-          </Row>
-        ))}
+        {replies.map((comment, i) =>
+          nested(`r:${i}`, commentCard(`${key}:c:${i + 1}`, comment.author, comment.at, comment.body, people))
+        )}
         {thread.moreComments > 0 ? (
           <Text size="xs">{`${thread.moreComments} more replies on GitHub`}</Text>
         ) : null}
@@ -288,7 +313,7 @@ function commentCard(key: string, author: string, at: number, body: string, peop
     <Box key={key} {...CARD} radius="md" padding="sm">
       <Stack gap="xs">
         {authorLine(author, at, people)}
-        {body ? richText(body) : null}
+        {body ? richText(body, `${key}:body`) : null}
       </Stack>
     </Box>
   )

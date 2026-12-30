@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "worktree-git-status",
   "name": "Worktree Git Status",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "The current chat's worktree as a GitHub pull request: merge box, checks, review threads, chats, changed files with diffs, stage, commit, push and history.",
   "cover": {
     "path": "images/cover.png",

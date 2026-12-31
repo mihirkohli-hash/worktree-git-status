@@ -606,13 +606,13 @@ export type TimelineItem =
   | { kind: 'review'; id: string | null; author: string; at: number; state: string; body: string }
   | { kind: 'comment'; author: string; at: number; body: string }
 
-/** Reviews and conversation comments, newest first, so the latest activity is read first. */
+/** Reviews and conversation comments, oldest first, as GitHub's Conversation tab reads. */
 export function timelineOf(pr: PullRequestInfo): TimelineItem[] {
   const items: TimelineItem[] = [
     ...pr.reviews.map((r): TimelineItem => ({ kind: 'review', id: r.id, author: r.author, at: r.at, state: r.state, body: r.body })),
     ...pr.comments.map((c): TimelineItem => ({ kind: 'comment', author: c.author, at: c.at, body: c.body }))
   ]
-  return items.sort((a, b) => b.at - a.at)
+  return items.sort((a, b) => a.at - b.at)
 }
 
 /** The Conversation tab's count: comments, reviews and every inline comment, as GitHub counts them. */

@@ -77,11 +77,12 @@ export const CHECK_LOOKS: Record<CheckOutcome, { icon: 'check' | 'close' | 'acti
   skipped: { icon: 'remove', tone: 'neutral', label: 'Skipped' }
 }
 
-export const REVIEW_LOOKS: Record<string, { tone: 'success' | 'danger' | 'neutral'; label: string }> = {
-  APPROVED: { tone: 'success', label: 'Approved' },
-  CHANGES_REQUESTED: { tone: 'danger', label: 'Changes requested' },
-  COMMENTED: { tone: 'neutral', label: 'Commented' },
-  DISMISSED: { tone: 'neutral', label: 'Dismissed' }
+/** How each review reads in the timeline: its badge, and the words after the reviewer's name. */
+export const REVIEW_LOOKS: Record<string, { tone: 'success' | 'danger' | 'neutral'; label: string; verb: string; mark: string }> = {
+  APPROVED: { tone: 'success', label: 'Approved', verb: 'approved these changes', mark: '✓' },
+  CHANGES_REQUESTED: { tone: 'danger', label: 'Changes requested', verb: 'requested changes', mark: '±' },
+  COMMENTED: { tone: 'neutral', label: 'Commented', verb: 'reviewed', mark: '◉' },
+  DISMISSED: { tone: 'neutral', label: 'Dismissed', verb: 'left a review that was dismissed', mark: '◌' }
 }
 
 export function prFileKey(workspaceId: string, path: string): string {

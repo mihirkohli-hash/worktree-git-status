@@ -124,8 +124,8 @@ export function diffView(state: DiffState | undefined, label: string, failedHint
   )
 }
 
-/** Who is who in a pull request: its bots, and the signed-in user. */
-export type People = { bots: readonly string[]; viewer: string | null }
+/** Who is who in a pull request: its bots, the signed-in user, and who opened it. */
+export type People = { bots: readonly string[]; viewer: string | null; author?: string }
 
 /**
  * A round avatar with the login's initials. Orca panels cannot load GitHub's profile pictures
@@ -153,18 +153,23 @@ export function avatar(login: string, people: People) {
   )
 }
 
-/** The avatar, the login, a You or bot tag, and when; the header of every comment. */
-export function authorLine(login: string, at: number, people: People) {
+/**
+ * The header of every comment, as GitHub writes it: the avatar, the login, what they did
+ * ("commented"), and when, then an Author, You or bot tag.
+ */
+export function authorLine(login: string, at: number, people: People, action = '') {
   const mine = people.viewer !== null && login === people.viewer
   return (
-    <Row gap="xs" align="center">
+    <Row gap="xs" align="center" wrap>
       {avatar(login, people)}
       <Text size="sm" weight="semibold">{login}</Text>
-      {mine ? <Badge tone="accent">You</Badge> : null}
-      {isBotLogin(login, people.bots) ? <Badge>bot</Badge> : null}
+      {action ? <Text size="sm">{action}</Text> : null}
       <Text size="xs">
         <RelativeTime at={at} />
       </Text>
+      {people.author === login ? <Badge>Author</Badge> : null}
+      {mine ? <Badge tone="accent">You</Badge> : null}
+      {isBotLogin(login, people.bots) ? <Badge>bot</Badge> : null}
     </Row>
   )
 }

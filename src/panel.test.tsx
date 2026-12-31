@@ -388,23 +388,27 @@ test('groups checks by result with links to their logs, and lists reviews and co
   await view.press({ type: 'ListItem', label: 'CI / lint' })
   assert.deepEqual(host.callsOf('shell.openExternal'), [{ url: 'https://github.com/acme/web/runs/2' }])
 
-  // Reviews and comments, newest first, each opening to its text.
+  // As on GitHub: the description, then reviews and comments oldest first, each shown open, and
+  // last the merge status and the comment box.
   await view.select({ type: 'Tabs' }, 'conversation')
-  const entries = view.findAll({ type: 'Collapsible' }).filter((c) => /timeline:/.test(c.path))
-  assert.deepEqual(
-    entries.map((c) => [c.label, c.props.description]),
-    [
-      ['ada · Changes requested', 'Please add a test.'],
-      ['grace commented', 'Deployed to preview.']
-    ]
-  )
-  // The merge status leads, then the comment box, the newest comments, and last the description.
   const drawn = JSON.stringify(view.tree())
-  const at = (key: string) => drawn.indexOf(`"${key}`)
-  const order = ['merge:wt-busy', 'comment:wt-busy', 'timeline:wt-busy', 'description:wt-busy'].map(at)
+  const order = [
+    '_No description provided._',
+    'Deployed to preview.',
+    'Please add a **test**.',
+    'Merge status',
+    'Leave a comment on the pull request'
+  ].map((text) => drawn.indexOf(JSON.stringify(text)))
   assert.ok(order.every((place, i) => place >= 0 && (i === 0 || place > order[i - 1])), JSON.stringify(order))
-  await view.toggle(view.find({ type: 'Collapsible', label: 'ada · Changes requested' })!)
-  assert.ok(view.findAll({ type: 'Markdown' }).some((m) => m.props.content === 'Please add a **test**.'))
+  // A review reads as a line saying what the reviewer did; a comment, as "commented".
+  const said = view.findAll({ type: 'Text' })
+  assert.ok(said.some((t) => t.text === 'requested changes' && /timeline:wt-busy:review:ada/.test(t.path)))
+  assert.ok(said.some((t) => t.text === 'commented' && /timeline:wt-busy:comment:grace/.test(t.path)))
+  const bodies = view.findAll({ type: 'Markdown' }).map((m) => m.props.content)
+  assert.ok(bodies.includes('Please add a **test**.') && bodies.includes('Deployed to preview.'), JSON.stringify(bodies))
+  // The PR's author is tagged, as GitHub tags the description and their comments.
+  assert.ok(view.findAll({ type: 'Badge', text: 'Author' }).some((b) => /description:wt-busy/.test(b.path)))
+  assert.ok(view.findAll({ type: 'Markdown' }).some((m) => m.props.content === '_No description provided._'))
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
@@ -943,19 +947,18 @@ test('opens each review conversation to its replies, unresolved ones first', asy
   const view = await mount(panel, { host })
   await focusOn(view, '/repo/login-fix')
 
-  const section = view.find({ type: 'Collapsible', label: 'Conversations (2)' })
-  assert.equal(section?.props.description, '1 unresolved')
+  // No review in the timeline nests these, so they get a list of their own: none is left out.
+  assert.ok(view.find({ type: 'Text', text: 'Conversations on the code (2)' }))
   const open = byKey(view, 'thread:wt-busy:0')
   assert.equal(open.label, 'src/auth.ts:12')
   assert.equal(open.props.description, 'Unresolved · 2 comments · started by ada')
   assert.equal(open.props.defaultOpen, true)
-  // Resolved threads wait in their own closed dropdown below the open ones.
-  const resolvedGroup = view.find({ type: 'Collapsible', label: 'Resolved (1)' })
-  assert.equal(resolvedGroup?.props.defaultOpen, undefined)
-  await view.toggle(resolvedGroup!)
+  // A resolved conversation starts closed and comes after the open ones, as GitHub hides it.
   const resolved = byKey(view, 'thread:wt-busy:1')
   assert.equal(resolved.props.description, 'Resolved · outdated · 0 comments')
   assert.equal(resolved.props.defaultOpen, false)
+  const drawn = JSON.stringify(view.tree())
+  assert.ok(drawn.indexOf('"thread:wt-busy:0') < drawn.indexOf('"thread:wt-busy:1'))
 
   assert.ok(view.findAll({ type: 'Markdown' }).some((m) => m.props.content === 'Should this **redirect**?'))
   await view.press({ type: 'Button', text: 'View on GitHub' })
@@ -1174,8 +1177,9 @@ test('replies to and resolves a review thread, comments, re-runs failed checks a
   await view.press({ type: 'Button', text: /^Reply$/ })
   assert.equal(view.find({ type: 'Textarea', label: 'Reply to src/auth.ts:12' })?.props.value, '')
   await view.press({ type: 'Button', text: 'Resolve conversation' })
-  // The resolved thread moves into the Resolved group.
-  assert.ok(view.find({ type: 'Collapsible', label: 'Resolved (1)' }))
+  // The conversation now reads as resolved and offers to unresolve it.
+  assert.ok(byKey(view, 'thread:wt-busy:0').props.description?.toString().startsWith('Resolved'))
+  assert.equal(byKey(view, 'thread:wt-busy:0').props.defaultOpen, false)
 
   await view.type({ type: 'Textarea', label: 'Add a comment' }, 'Ready for another look.')
   await view.press({ type: 'Button', text: 'Comment' })
@@ -1318,13 +1322,15 @@ test('opens a review to the code conversations it started, nested under it', asy
   const view = await mount(panel, { host })
   await focusOn(view, '/repo/login-fix')
 
-  const entry = view.find({ type: 'Collapsible', label: 'ada · Commented' })
-  assert.equal(entry?.props.description, '1 comment on the code')
-  assert.equal(entry?.disabled, false)
-  await view.toggle(entry!)
-  // The conversation also shows in the Conversations list; this one sits under the review.
+  assert.ok(view.findAll({ type: 'Text', text: 'reviewed' }).some((t) => /timeline:wt-busy:review:ada/.test(t.path)))
+  // The conversation sits under the review that started it, and only there.
   const conversations = view.findAll({ type: 'Collapsible', label: 'src/gate.py:4' })
-  assert.ok(conversations.some((c) => /timeline:.*started:0/.test(c.path)))
+  assert.equal(conversations.length, 1)
+  assert.ok(/timeline:wt-busy:review:ada:.*started:0/.test(conversations[0].path), conversations[0].path)
+  assert.equal(view.find({ type: 'Text', text: /^Conversations on the code/ }), null)
+  // A thin rail runs from the review down along what it wrote, as GitHub's timeline line.
+  const rail = view.findAll({ type: 'Box' }).find((b) => b.props.width === 0 && /timeline:wt-busy:review:ada/.test(b.path))
+  assert.equal(rail?.props.border, 'accent')
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
@@ -1362,17 +1368,19 @@ test('nests a review of replies alone under it, each reply under the conversatio
   const view = await mount(panel, { host })
   await focusOn(view, '/repo/login-fix')
 
-  // Not an empty "Commented": it says it replied, and how often.
-  const entry = view.find({ type: 'Collapsible', label: 'ada replied' })
-  assert.equal(entry?.props.description, '1 reply')
-  assert.equal(entry?.disabled, false)
-  await view.toggle(entry!)
+  // Not an empty "reviewed": it says it replied.
+  const said = view.findAll({ type: 'Text', text: 'replied' })
+  assert.equal(said.length, 1)
+  assert.ok(/timeline:wt-busy:review:ada/.test(said[0].path), said[0].path)
   const context = view.find({ type: 'Text', text: 'In reply to cursor on src/gate.py:4' })
   assert.ok(context && /timeline:.*reply:0:1/.test(context.path), context?.path)
   const reply = view.findAll({ type: 'Markdown' }).find((m) => m.props.content === 'Yes, fixed in the next commit.')
   assert.ok(reply && /timeline:.*reply:0:1/.test(reply.path), reply?.path)
+  // Inside a conversation a header names only who and when, as on GitHub.
+  assert.equal(view.findAll({ type: 'Text', text: 'commented' }).some((t) => /reply:0:1/.test(t.path)), false)
   // The review that started the conversation still nests it.
-  assert.equal(view.find({ type: 'Collapsible', label: 'cursor · Commented' })?.props.description, '1 comment on the code')
+  const started = view.find({ type: 'Collapsible', label: 'src/gate.py:4' })
+  assert.ok(started && /timeline:wt-busy:review:cursor:.*started:0/.test(started.path), started?.path)
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
@@ -1402,7 +1410,6 @@ test('collapses the code and <details> sections of a comment, so its prose reads
   })
   const view = await mount(panel, { host })
   await focusOn(view, '/repo/login-fix')
-  await view.toggle(view.find({ type: 'Collapsible', label: 'cursor · Commented' })!)
 
   assert.ok(view.findAll({ type: 'Markdown' }).some((m) => m.props.content === 'The guard is missing.'))
   const code = view.find({ type: 'Collapsible', label: 'Code · ts' })
@@ -1456,7 +1463,7 @@ test('shows initials avatars with You and bot tags on comments and reviewers', a
   await focusOn(view, '/repo/login-fix')
 
   // Each comment starts with a round box of initials.
-  const avatars = view.findAll({ type: 'Box' }).filter((b) => b.props.radius === 'full')
+  const avatars = view.findAll({ type: 'Box' }).filter((b) => b.props.radius === 'full' && /thread:/.test(b.path))
   assert.deepEqual(
     avatars.map((b) => [b.text, b.props.background]),
     [

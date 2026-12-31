@@ -395,7 +395,7 @@ test('keeps line breaks inside quotes and lists, and leaves code fences of every
   assert.equal(keepLineBreaks('a\n   \nb'), 'a\n   \nb')
 })
 
-test('lists reviews and comments newest first, keeping their order when they share a time', () => {
+test('lists reviews and comments oldest first, keeping their order when they share a time', () => {
   const timeline = timelineOf({
     ...basePr,
     reviews: [
@@ -407,7 +407,7 @@ test('lists reviews and comments newest first, keeping their order when they sha
       { author: 'dee', at: 300, body: 'same second as ada' }
     ]
   })
-  assert.deepEqual(timeline.map((t) => `${t.kind}:${t.author}`), ['review:ada', 'comment:dee', 'comment:cy', 'review:bob'])
+  assert.deepEqual(timeline.map((t) => `${t.kind}:${t.author}`), ['review:bob', 'comment:cy', 'review:ada', 'comment:dee'])
   assert.deepEqual(timelineOf({ ...basePr, reviews: [], comments: [] }), [])
 })
 
